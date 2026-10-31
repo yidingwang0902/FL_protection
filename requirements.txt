@@ -1,0 +1,10 @@
+# Ranges cover the cluster stack (PyTorch 2.1.2, torchvision 0.16.2) and the laptop
+# (PyTorch 2.2.2, the oldest release for Python 3.12). Exact versions used by each
+# run are saved in its provenance.json. Final results come from the cluster only.
+torch>=2.1.2,<2.3
+torchvision>=0.16.2,<0.18
+numpy>=1.24,<2
+scipy
+pandas
+pyyaml
+matplotlib

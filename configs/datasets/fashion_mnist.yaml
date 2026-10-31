@@ -1,0 +1,12 @@
+# Fashion-MNIST settings.
+dataset:
+  name: fashion_mnist
+  params:
+    mean: [0.2860]
+    std: [0.3530]
+
+model:
+  name: small_cnn
+  params:
+    channels: [32, 64]
+    hidden: 128

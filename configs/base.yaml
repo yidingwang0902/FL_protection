@@ -1,0 +1,39 @@
+# Defaults shared by every experiment.
+# Experiments must add `name` and include a dataset file. These are starting points,
+# not calibrated values.
+
+seeds: [0]
+
+federation:
+  num_clients: 20
+  rounds: 100
+  server_lr: 1.0
+  partition:
+    name: iid
+    params:
+      min_samples: 1
+
+training:
+  local_epochs: 1
+  batch_size: 64
+  lr: 0.01
+  momentum: 0.0
+  weight_decay: 0.0
+
+evaluation:
+  every_rounds: 1
+  batch_size: 512
+
+attack:
+  name: none
+  num_malicious: 0
+  start_round: 1
+  params: {}
+
+defence:
+  name: fedavg
+  params: {}
+
+runtime:
+  device: auto
+  deterministic: true

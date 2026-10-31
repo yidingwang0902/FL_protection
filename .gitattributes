@@ -1,0 +1,7 @@
+# Keep Linux line endings everywhere: Slurm scripts break on Windows line endings.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary
+*.docx binary
+*.gz binary

@@ -1,0 +1,11 @@
+# Tiny end-to-end run used to check the environment. Needs no downloaded data.
+name: e0_smoke
+include:
+  - datasets/synthetic.yaml
+
+federation:
+  num_clients: 4
+  rounds: 3
+
+training:
+  batch_size: 16

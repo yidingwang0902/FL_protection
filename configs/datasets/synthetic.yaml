@@ -1,0 +1,16 @@
+# Small generated dataset, for tests and environment checks only.
+dataset:
+  name: synthetic
+  params:
+    data_seed: 0
+    num_train: 400
+    num_test: 200
+    num_classes: 3
+    input_shape: [1, 8, 8]
+    noise: 0.5
+
+model:
+  name: small_cnn
+  params:
+    channels: [4, 8]
+    hidden: 16

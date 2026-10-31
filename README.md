@@ -2,7 +2,7 @@
 
 A server-side defence that detects slow, persistent poisoning in cross-silo federated learning. It accumulates evidence across rounds and protects each client's baseline from contamination by that client's own updates.
 
-**Status:** early development. The files in this repository are placeholders, so nothing runs yet and there are no results.
+**Status:** early development. The experiment harness runs end to end with FedAvg and no attack. The detector, attacks, comparison baselines and analysis are still placeholders, and there are no results yet.
 
 ## Project layout
 
@@ -23,7 +23,7 @@ src/temporal_fl/  The Python package
 scripts/          Command-line entry points
 slurm/            Cluster job scripts
 tests/            Automated tests
-docs/             Setup, cluster, experiment and security notes
+docs/             Setup, cluster, experiment and reproducibility notes
 data/             Datasets (not committed)
 results/          Run outputs (not committed)
 logs/             Job logs (not committed)
@@ -35,4 +35,3 @@ logs/             Job logs (not committed)
 - [Running on a cluster](docs/CLUSTER.md)
 - [Experiments](docs/EXPERIMENTS.md)
 - [Reproducibility](docs/REPRODUCIBILITY.md)
-- [Security and pre-publication checklist](docs/SECURITY.md)

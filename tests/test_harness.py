@@ -109,6 +109,18 @@ def test_finished_run_is_not_replaced_by_other_code(write_config, results, monke
         run_experiment(path, 0)
 
 
+def test_finished_run_from_a_dirty_checkout_is_not_reused(write_config, results, monkeypatch):
+    path = write_config()
+    run_dir = run_experiment(path, 0)
+    provenance_path = run_dir / "provenance.json"
+    saved = json.loads(provenance_path.read_text(encoding="utf-8"))
+    saved["git"] = {"commit": "abc123", "dirty": True}
+    provenance_path.write_text(json.dumps(saved), encoding="utf-8")
+    monkeypatch.setattr(runner, "git_state", lambda: {"commit": "abc123", "dirty": False})
+    with pytest.raises(FinishedRunError, match="saved Git state"):
+        run_experiment(path, 0)
+
+
 def test_unfinished_run_is_restarted(write_config, results):
     path = write_config()
     run_dir = run_experiment(path, 0)

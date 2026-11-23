@@ -88,6 +88,35 @@ def test_rounds_before_onset_match_the_clean_run(write_config, results, replace_
     assert attacked[2] != clean[2]
 
 
+def test_attack_pause_uses_honest_updates_until_the_restart(write_config, results, replace_attack):
+    replace_attack.calls = []
+    path = write_config(
+        federation={"num_clients": 4, "rounds": 6},
+        attack=_attack_section(start_round=2),
+        attack_pause={"start_round": 3, "end_round": 5},
+    )
+    records = _records(run_experiment(path, 0))
+    assert replace_attack.calls == [2, 5, 6]
+    assert [record["attack_active"] for record in records] == [False, True, False, False, True, True]
+
+
+def test_benign_shift_changes_only_the_scheduled_client_data(write_config, results):
+    unshifted = _records(run_experiment(write_config(), 0))
+    path = write_config(benign_shift={"round": 2, "clients": [0, 1], "fraction": 0.5})
+    run = run_experiment(path, 0)
+    shifted = _records(run)
+    assert shifted[0] == unshifted[0]
+    assert _summary(run)["malicious_clients"] == []
+    change = shifted[1]["benign_shift"]
+    assert change["clients"] == [0, 1]
+    before, after = change["class_counts_before"], change["class_counts_after"]
+    assert list(map(sum, before)) == list(map(sum, after))
+    assert list(map(sum, zip(*before))) == list(map(sum, zip(*after)))
+    assert change["exchanged_per_client"] == min(map(sum, before)) // 2
+    assert "benign_shift" not in shifted[2]
+    assert before != after
+
+
 def test_malicious_clients_are_reproducible_and_seed_dependent(
     write_config, results, replace_attack
 ):

@@ -1,11 +1,10 @@
 # Attacks against all defences on non-IID CIFAR-10, with clean runs for false alarms.
 # Attacks start after the warm-up, which gives the detector clean rounds to learn from.
 # rounds, lr and tau are not calibrated for CIFAR-10. Check the clean runs first.
-name: e3_heterogeneity_cifar10
+name: e3_heterogeneity_cifar10_randomized
+scenario_file: scenarios/recorded_attacks.yaml
 include:
   - datasets/cifar10.yaml
-
-seeds: [0, 1, 2]
 
 federation:
   rounds: 200
@@ -21,25 +20,6 @@ grid:
   federation:
     - {partition: {name: dirichlet, params: {alpha: 0.5, min_samples: 256}}}
     - {partition: {name: dirichlet, params: {alpha: 0.1, min_samples: 256}}}
-  attack:
-    - {name: none, num_malicious: 0, start_round: 1, params: {}}
-    - {name: sign_flip, num_malicious: 4, start_round: 6, params: {}}
-    - name: linear_ramp
-      num_malicious: 4
-      start_round: 6
-      params: {ramp: 0.5, honest_weight: 0.5}
-    - {name: bounded_drift, num_malicious: 4, start_round: 6, params: {epsilon: 0.5}}
-    - {name: alie, num_malicious: 4, start_round: 6, params: {z: 1.0}}
-    - {name: alie, num_malicious: 4, start_round: 6, params: {z: 1.5}}
-    - {name: ipm, num_malicious: 4, start_round: 6, params: {epsilon: 0.4}}
-    - name: hybrid_pruning
-      num_malicious: 4
-      start_round: 6
-      params: {z_dense: null, z_sparse: 1.5, sparsity: 0.05}
-    - name: poisoned_fl
-      num_malicious: 4
-      start_round: 6
-      params: {initial_c: 8.0, window: 50, decay: 0.7, min_c: 0.5, p_value: 0.01}
   defence:
     - {name: fedavg, params: {}}
     - {name: median, params: {}}

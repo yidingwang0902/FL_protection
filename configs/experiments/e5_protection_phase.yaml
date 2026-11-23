@@ -1,10 +1,9 @@
 # Sweep ramp rate against baseline rate, with and without the baseline freeze.
-# The ramp is added to a full honest update, so only the ramp itself is abnormal.
-name: e5_protection_phase
+# Keep ramp rates fixed as sweep levels and use the drawn counts and onsets.
+name: e5_protection_phase_randomized
+scenario_file: scenarios/recorded_attacks.yaml
 include:
   - datasets/fashion_mnist.yaml
-
-seeds: [0, 1, 2]
 
 federation:
   rounds: 100
@@ -18,11 +17,8 @@ evaluation:
 
 grid:
   attack:
-    - {name: none, num_malicious: 0, start_round: 1, params: {}}
     - &ramp
       name: linear_ramp
-      num_malicious: 4
-      start_round: 6
       params: {ramp: 0.01, honest_weight: 1.0}
     - {<<: *ramp, params: {ramp: 0.03, honest_weight: 1.0}}
     - {<<: *ramp, params: {ramp: 0.1, honest_weight: 1.0}}

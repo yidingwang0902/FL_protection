@@ -1,0 +1,51 @@
+# Clean calibration seeds reserved before selecting any held-out result.
+name: fashion_mnist_threshold_calibration
+include: [datasets/fashion_mnist.yaml]
+seeds: [1201, 1202, 1203]
+federation:
+  rounds: 100
+  partition: {name: dirichlet, params: {alpha: 0.5, min_samples: 256}}
+training:
+  lr: 0.05
+evaluation:
+  every_rounds: 5
+runtime:
+  device: cuda
+grid:
+  defence:
+    - name: temporal
+      params: &temporal
+        alpha: 0.3
+        beta: 0.3
+        slack: 3.0
+        threshold: 8.0
+        freeze_level: 2.0
+        warmup: 5
+        use_common_motion: true
+        use_baseline: true
+        protect_baseline: true
+        seed_from_peers: false
+        use_persistence: true
+        use_peer_calibration: true
+        use_cusum: true
+        graduated_response: true
+    - {name: temporal, params: {<<: *temporal, threshold: 12.0}}
+    - {name: temporal, params: {<<: *temporal, threshold: 18.0}}
+    - {name: temporal, params: {<<: *temporal, threshold: 24.0}}
+    - {name: temporal, params: {<<: *temporal, threshold: 48.0}}
+    - {name: per_round_robust_z, params: {threshold: 3.0}}
+    - {name: per_round_robust_z, params: {threshold: 4.0}}
+    - {name: per_round_robust_z, params: {threshold: 5.0}}
+    - {name: per_round_robust_z, params: {threshold: 6.0}}
+    - {name: per_round_robust_z, params: {threshold: 8.0}}
+    - name: per_client_cusum
+      params: &cusum
+        calibration_rounds: 5
+        variance_share: 0.99
+        reference: 0.5
+        threshold: 4.48
+        statistic: residual
+    - {name: per_client_cusum, params: {<<: *cusum, threshold: 5.5}}
+    - {name: per_client_cusum, params: {<<: *cusum, threshold: 6.5}}
+    - {name: per_client_cusum, params: {<<: *cusum, threshold: 8.0}}
+    - {name: per_client_cusum, params: {<<: *cusum, threshold: 10.0}}

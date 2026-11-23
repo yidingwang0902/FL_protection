@@ -10,7 +10,7 @@ import torch
 from torch import nn
 
 from temporal_fl.attacks.base import Attack, make_context
-from temporal_fl.config import ExperimentConfig, TrainingConfig
+from temporal_fl.config import BenignShift, ExperimentConfig, TrainingConfig
 from temporal_fl.data.datasets import DatasetBundle
 from temporal_fl.defences.base import Defence
 from temporal_fl.federation.client import local_update
@@ -47,9 +47,12 @@ def run_rounds(
         return local_update(model, global_params, x, y, config.training)[0]
 
     root_training = _matched_training(config, shards, defence.root_size)
+    pause, shift = config.attack_pause, config.benign_shift
 
     for round_index in range(1, federation.rounds + 1):
         record: dict[str, Any] = {"round": round_index}
+        if shift and round_index == shift.round:
+            shards, record["benign_shift"] = _exchange_examples(shards, shift, seed, data)
         train_loss = 0.0
         with timed(record, "train_seconds", device):
             for client, shard in enumerate(shards):
@@ -68,7 +71,11 @@ def run_rounds(
             )[0]
         defence.begin_round(round_index, global_params, root_update)
 
-        if malicious and round_index >= config.attack.start_round:
+        attack_active = bool(malicious) and round_index >= config.attack.start_round
+        if pause:
+            attack_active = attack_active and not pause.start_round <= round_index < pause.end_round
+            record["attack_active"] = attack_active
+        if attack_active:
             torch.manual_seed(derive_seed(seed, "attack", round_index))
             context = make_context(
                 attack, round_index, global_params, updates, malicious, defence, own_data, train
@@ -99,6 +106,31 @@ def run_rounds(
             record.update(_evaluate(model, global_params, data, config.evaluation.batch_size))
             record.update(attack.evaluate(model, data, config.evaluation.batch_size))
         yield record
+
+
+def _exchange_examples(
+    shards: list[torch.Tensor], shift: BenignShift, seed: int, data: DatasetBundle
+) -> tuple[list[torch.Tensor], dict[str, Any]]:
+    """Swap equal-sized random subsets while preserving the federation's data."""
+    first, second = shift.clients
+    left, right = shards[first].clone(), shards[second].clone()
+    count = max(1, int(min(len(left), len(right)) * shift.fraction))
+    generator = torch.Generator().manual_seed(derive_seed(seed, "benign_shift"))
+    left_idx = torch.randperm(len(left), generator=generator)[:count].to(left.device)
+    right_idx = torch.randperm(len(right), generator=generator)[:count].to(right.device)
+    left[left_idx], right[right_idx] = right[right_idx], left[left_idx]
+    exchanged = shards.copy()
+    exchanged[first], exchanged[second] = left, right
+
+    def class_counts(shard):
+        return torch.bincount(data.train_y[shard].cpu(), minlength=data.num_classes).tolist()
+
+    return exchanged, {
+        "clients": shift.clients,
+        "exchanged_per_client": count,
+        "class_counts_before": [class_counts(shards[client]) for client in shift.clients],
+        "class_counts_after": [class_counts(exchanged[client]) for client in shift.clients],
+    }
 
 
 def _matched_training(

@@ -1,7 +1,7 @@
 """Regenerate every figure from the collected results.
 
 Writes into `<results>/<experiment>/figures`: accuracy curves for each attack, score
-traces for the first seed of each detector run, and, when the experiment has the runs
+traces for the first available seed of each attack and defence, and when there are runs
 for them, the phase diagram (linear ramp against temporal alpha) and the adaptive
 attacker frontier.
 """
@@ -37,12 +37,15 @@ def main() -> None:
         folder = experiment_dir / "figures" / _slug(partition)
         for attack in sorted({attack_label(run["config"]) for run in group}):
             written += save(accuracy_curves(group, attack), folder, f"accuracy_{_slug(attack)}")
-        first_seed = min(run["config"]["seed"] for run in group)
-        for run in group:
-            if run["summary"]["detection"] and run["config"]["seed"] == first_seed:
-                attack, defence = attack_label(run["config"]), defence_label(run["config"])
-                name = f"scores_{_slug(attack)}_{_slug(defence)}"
-                written += save(score_traces(run), folder / "scores", name)
+        seen = set()
+        for run in sorted(group, key=lambda run: run["config"]["seed"]):
+            attack, defence = attack_label(run["config"]), defence_label(run["config"])
+            key = (attack, defence)
+            if not run["summary"]["detection"] or key in seen:
+                continue
+            seen.add(key)
+            name = f"scores_{_slug(attack)}_{_slug(defence)}_{run['summary']['run_id']}"
+            written += save(score_traces(run), folder / "scores", name)
         attacks = {run["config"]["attack"]["name"] for run in group}
         defences = {run["config"]["defence"]["name"] for run in group}
         if "linear_ramp" in attacks and "temporal" in defences:

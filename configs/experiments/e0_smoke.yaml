@@ -1,5 +1,6 @@
-# Tiny end-to-end run used to check the environment. Needs no downloaded data.
-name: e0_smoke
+# Paired synthetic runs to check the clean and attacked execution paths.
+name: e0_smoke_randomized
+scenario_file: scenarios/smoke.yaml
 include:
   - datasets/synthetic.yaml
 

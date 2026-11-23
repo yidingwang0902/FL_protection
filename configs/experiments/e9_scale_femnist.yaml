@@ -1,11 +1,10 @@
 # Naturally non-IID FEMNIST, one writer per client, 100 clients.
 # Needs LEAF's preprocessed data: see src/temporal_fl/data/leaf.py. Rounds and lr are
 # not calibrated, and configs/datasets/femnist.yaml still has placeholder mean and std.
-name: e9_scale_femnist
+name: e9_scale_femnist_randomized
+scenario_file: scenarios/recorded_attacks.yaml
 include:
   - datasets/femnist.yaml
-
-seeds: [0, 1, 2, 3, 4]
 
 federation:
   num_clients: 100
@@ -18,23 +17,6 @@ evaluation:
   every_rounds: 10
 
 grid:
-  attack:
-    - {name: none, num_malicious: 0, start_round: 1, params: {}}
-    - {name: alie, num_malicious: 20, start_round: 6, params: {z: 1.0}}
-    - {name: ipm, num_malicious: 20, start_round: 6, params: {epsilon: 0.4}}
-    - name: min_max
-      num_malicious: 20
-      start_round: 6
-      params: {perturbation: std, gamma_init: 10.0, tolerance: 1.0e-5}
-    - name: linear_ramp
-      num_malicious: 20
-      start_round: 6
-      params: {ramp: 0.05, honest_weight: 1.0}
-    - {name: bounded_drift, num_malicious: 20, start_round: 6, params: {epsilon: 0.5}}
-    - name: poisoned_fl
-      num_malicious: 20
-      start_round: 6
-      params: {initial_c: 8.0, window: 50, decay: 0.7, min_c: 0.5, p_value: 0.01}
   defence:
     - {name: fedavg, params: {}}
     - {name: median, params: {}}

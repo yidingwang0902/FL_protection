@@ -6,8 +6,10 @@ with it, so switching component never inherits the previous component's settings
 
 An experiment file may hold a `grid`, mapping a section to a list of overrides for it.
 Every combination is one variant, numbered from 0, and is validated like a full config.
+An optional `scenario_file` supplies paired clean and attacked variants for recorded
+draws. An attack grid in that experiment supplies names and parameters to sweep.
 
-The dataclasses have no defaults: a setting absent from every YAML file is an error.
+Core settings have no defaults. The pause and benign shift are optional interventions.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import hashlib
 import itertools
 import json
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, get_args, get_origin, get_type_hints
@@ -50,6 +53,18 @@ class AttackConfig:
 
 
 @dataclass(frozen=True)
+class Scenario:
+    seed: int
+    attack: AttackConfig
+
+
+@dataclass(frozen=True)
+class ScenarioPlan:
+    reference_clients: int
+    scenarios: list[Scenario]
+
+
+@dataclass(frozen=True)
 class FederationConfig:
     num_clients: int
     rounds: int
@@ -80,6 +95,19 @@ class RuntimeConfig:
 
 
 @dataclass(frozen=True)
+class AttackPause:
+    start_round: int
+    end_round: int
+
+
+@dataclass(frozen=True)
+class BenignShift:
+    round: int
+    clients: list[int]
+    fraction: float
+
+
+@dataclass(frozen=True)
 class ExperimentConfig:
     name: str
     seeds: list[int]
@@ -91,27 +119,76 @@ class ExperimentConfig:
     attack: AttackConfig
     defence: ComponentConfig
     runtime: RuntimeConfig
+    attack_pause: AttackPause | None = None
+    benign_shift: BenignShift | None = None
 
 
 def load_variants(path: str | Path) -> list[ExperimentConfig]:
     """Every variant of an experiment file; a file without a grid has exactly one."""
     experiment = _read_yaml(Path(path))
     grid = experiment.pop("grid", {})
+    scenario_file = experiment.pop("scenario_file", None)
     merged = _read_yaml(CONFIG_DIR / "base.yaml")
     for include in experiment.pop("include", []):
         merged = _merge(merged, _read_yaml(CONFIG_DIR / include))
     merged = _merge(merged, experiment)
 
-    axes = [[(section, entry) for entry in entries] for section, entries in grid.items()]
+    if scenario_file is not None:
+        if not isinstance(scenario_file, str) or not scenario_file:
+            raise ConfigError("scenario_file must be a path relative to configs/")
+        scenario_path = Path(scenario_file)
+        if scenario_path.is_absolute() or ".." in scenario_path.parts or scenario_path.drive:
+            raise ConfigError("scenario_file must be a path relative to configs/")
+        if "seeds" in experiment or "attack" in experiment or "seeds" in grid:
+            raise ConfigError("scenario_file defines the seeds and attack schedules")
+        plan = _build(ScenarioPlan, _read_yaml(CONFIG_DIR / scenario_path), scenario_file)
+        settings_list = _scenario_settings(merged, grid, plan)
+    else:
+        settings_list = _grid_settings(merged, grid)
+
     variants = []
+    for index, settings in enumerate(settings_list):
+        config = _build(ExperimentConfig, settings, f"variant {index}")
+        _validate(config)
+        variants.append(config)
+    return variants
+
+
+def _grid_settings(merged: dict[str, Any], grid: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    axes = [[(section, entry) for entry in entries] for section, entries in grid.items()]
     for choices in itertools.product(*axes):
         settings = merged
         for section, entry in choices:
             settings = _merge(settings, {section: entry})
-        config = _build(ExperimentConfig, settings, f"variant {len(variants)}")
-        _validate(config)
-        variants.append(config)
-    return variants
+        yield settings
+
+
+def _scenario_settings(
+    merged: dict[str, Any], grid: dict[str, Any], plan: ScenarioPlan
+) -> Iterator[dict[str, Any]]:
+    seeds = [scenario.seed for scenario in plan.scenarios]
+    if not seeds or len(set(seeds)) != len(seeds):
+        raise ConfigError("scenario_file must have at least one draw and all seeds must be unique")
+    sweep = grid.get("attack")
+    if "attack" in grid and (not isinstance(sweep, list) or not sweep):
+        raise ConfigError("scenario attack grid must be a non-empty list of names and parameters")
+    templates = [_build(ComponentConfig, entry, "scenario attack grid") for entry in sweep or []]
+    if any(template.name == NO_ATTACK for template in templates):
+        raise ConfigError("scenario_file supplies its own clean controls")
+    bases = list(_grid_settings(merged, {key: value for key, value in grid.items() if key != "attack"}))
+    clean = dataclasses.asdict(AttackConfig(NO_ATTACK, 0, 1, {}))
+    for scenario in plan.scenarios:
+        attack = scenario.attack
+        if attack.name == NO_ATTACK or not 0 < attack.num_malicious < plan.reference_clients:
+            raise ConfigError("each draw needs an attack and leaves at least one reference client honest")
+        selected = templates or [ComponentConfig(attack.name, attack.params)]
+        for base in bases:
+            clients = base["federation"]["num_clients"]
+            count = max(1, round(attack.num_malicious * clients / plan.reference_clients))
+            yield {**base, "seeds": [scenario.seed], "attack": clean}
+            for template in selected:
+                resolved = AttackConfig(template.name, count, attack.start_round, template.params)
+                yield {**base, "seeds": [scenario.seed], "attack": dataclasses.asdict(resolved)}
 
 
 def load_config(path: str | Path) -> ExperimentConfig:
@@ -127,6 +204,9 @@ def run_settings(config: ExperimentConfig, seed: int) -> dict[str, Any]:
         raise ConfigError(f"seed {seed} is not in {config.name}'s seeds {config.seeds}")
     settings = dataclasses.asdict(config)
     del settings["seeds"]
+    for key in ("attack_pause", "benign_shift"):
+        if settings[key] is None:
+            del settings[key]
     return {"seed": seed, **settings}
 
 
@@ -157,19 +237,26 @@ def _merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
 def _build(cls: type, data: Any, where: str) -> Any:
     if not isinstance(data, dict):
         raise ConfigError(f"{where}: expected a mapping, got {data!r}")
-    expected = {field.name for field in dataclasses.fields(cls)}
+    fields = dataclasses.fields(cls)
+    expected = {field.name for field in fields}
+    required = {field.name for field in fields if field.default is dataclasses.MISSING}
     unknown = sorted(set(data) - expected)
-    missing = sorted(expected - set(data))
+    missing = sorted(required - set(data))
     if unknown or missing:
         raise ConfigError(f"{where}: unknown keys {unknown}, missing keys {missing}")
     hints = get_type_hints(cls)
-    return cls(**{key: _convert(hints[key], data[key], f"{where}.{key}") for key in expected})
+    return cls(**{key: _convert(hints[key], value, f"{where}.{key}") for key, value in data.items()})
 
 
 def _convert(expected: Any, value: Any, where: str) -> Any:
     if dataclasses.is_dataclass(expected):
         return _build(expected, value, where)
     origin = get_origin(expected)
+    args = get_args(expected)
+    if type(None) in args:
+        if value is None:
+            return None
+        return _convert(next(arg for arg in args if arg is not type(None)), value, where)
     if origin is list:
         if not isinstance(value, list):
             raise ConfigError(f"{where}: expected a list, got {value!r}")
@@ -224,6 +311,20 @@ def _validate(config: ExperimentConfig) -> None:
         raise ConfigError(
             f"attack.start_round must be within 1..{federation.rounds}, got {attack.start_round}"
         )
+
+    pause = config.attack_pause
+    if pause and not (
+        attack.num_malicious and attack.start_round < pause.start_round < pause.end_round <= federation.rounds
+    ):
+        raise ConfigError("attack_pause requires an attack and a restart after its onset within the run")
+    shift = config.benign_shift
+    if shift and (
+        attack.num_malicious or not 2 <= shift.round <= federation.rounds
+        or len(shift.clients) != 2 or len(set(shift.clients)) != 2
+        or any(not 0 <= client < federation.num_clients for client in shift.clients)
+        or not 0 < shift.fraction <= 1
+    ):
+        raise ConfigError("benign_shift requires clean training, two distinct clients, a valid round and a fraction in (0, 1]")
 
     # Attacks and defences validate their settings on construction.
     built_attack = ATTACKS.build(attack.name, attack.params)

@@ -6,11 +6,11 @@ The repository includes a configurable training harness, robust aggregation and 
 
 ## Quick start
 
-Follow the [setup guide](docs/SETUP.md) to create a Python environment on Windows or Linux and install the project. From the repository root, check the environment and run the three-round synthetic experiment:
+Follow the [setup guide](docs/SETUP.md) to create a Python environment on Windows or Linux and install the project. From the repository root, check the environment and run both three-round synthetic cases.
 
 ```bash
 python scripts/verify_environment.py
-python scripts/run_experiment.py --config configs/experiments/e0_smoke.yaml --seed 0
+python scripts/run_experiment.py --config configs/experiments/e0_smoke.yaml --all
 ```
 
 The smoke test requires no dataset download. The default device selection uses CUDA when available. Add `--require-gpu` to the environment check to verify GPU access explicitly.
@@ -24,7 +24,7 @@ The smoke test requires no dataset download. The default device selection uses C
 | Submit a pilot or experiment grid with Slurm | [Cluster runbook](docs/CLUSTER.md) |
 | Audit, compare and archive results | [Reproducibility](docs/REPRODUCIBILITY.md) |
 
-YAML files in `configs/experiments/` inherit shared defaults from `configs/base.yaml` and can include dataset settings. Each variant and seed defines a run. The runner records the resolved configuration, software and hardware provenance, per-round metrics and final summary under `results/` by default.
+YAML files in `configs/experiments/` inherit shared defaults from `configs/base.yaml` and can include dataset and scenario settings. Every recorded attack draw has a clean twin. Each variant and seed defines a run. The runner records the resolved configuration, software and hardware provenance, per-round metrics and final summary under `results/` by default.
 
 ## Project layout
 

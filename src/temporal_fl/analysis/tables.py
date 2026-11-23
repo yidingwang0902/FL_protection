@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from statistics import mean, stdev
 from typing import Any
@@ -11,7 +12,14 @@ def attack_label(config: dict[str, Any]) -> str:
     attack = config["attack"]
     settings = ", ".join(f"{key}={value}" for key, value in sorted(attack["params"].items()))
     label = f"{attack['name']}({settings})" if settings else attack["name"]
-    return f"{label} from round {attack['start_round']}" if attack["num_malicious"] else label
+    count = attack["num_malicious"]
+    if count:
+        participants = "attacker" if count == 1 else "attackers"
+        label = f"{label}, {count} {participants} from round {attack['start_round']}"
+    pause = config.get("attack_pause")
+    if pause:
+        label += f", paused in rounds {pause['start_round']}–{pause['end_round'] - 1}"
+    return label
 
 
 def defence_label(config: dict[str, Any]) -> str:
@@ -24,11 +32,13 @@ def _component_label(defence: dict[str, Any]) -> str:
     if defence["name"] == "composed":
         return f"{_component_label(params['detector'])} + {_component_label(params['aggregator'])}"
     if defence["name"] == "temporal":
+        reference = {"beta": 0.3, "slack": 3.0, "threshold": 12.0, "freeze_level": 2.0, "warmup": 5}
         changed = [
             "freeze" if params["protect_baseline"] else "no freeze",
             *(["peer-seeded"] if params.get("seed_from_peers") else []),
             *(f"{key} off" for key in sorted(params) if key.startswith("use_") and not params[key]),
             *([] if params.get("graduated_response", True) else ["hard response"]),
+            *(f"{key}={params[key]}" for key, value in reference.items() if params.get(key, value) != value),
         ]
         return f"temporal(alpha={params['alpha']}, " + ", ".join(changed) + ")"
     settings = ", ".join(f"{key}={value}" for key, value in sorted(params.items()))
@@ -51,6 +61,43 @@ def by_partition(runs: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
     for run in runs:
         groups[partition_label(run["config"])].append(run)
     return dict(sorted(groups.items()))
+
+
+def clean_twin_key(config: dict[str, Any]) -> str:
+    """Match the entire saved run configuration except its attack."""
+    return json.dumps({key: value for key, value in config.items() if key not in ("attack", "attack_pause")}, sort_keys=True)
+
+
+def paired_accuracy_table(runs: list[dict[str, Any]]) -> str:
+    """Show each attacked run alongside its clean twin."""
+    clean = {clean_twin_key(run["config"]): run for run in runs if run["config"]["attack"]["name"] == "none"}
+    attacked = [run for run in runs if run["config"]["attack"]["name"] != "none"]
+    if not attacked:
+        return "No attacked runs."
+    lines = [
+        "| Seed | Attack | Defence | Clean accuracy | Attacked accuracy | Change (points) | Clean honest submissions flagged |",
+        "| ---: | --- | --- | ---: | ---: | ---: | ---: |",
+    ]
+    for run in sorted(attacked, key=lambda run: run["config"]["seed"]):
+        config, result = run["config"], run["summary"]
+        control = clean.get(clean_twin_key(config))
+        after = result["final_test_accuracy"]
+        after_text = f"{after:.2%}" if after is not None else result["status"]
+        before_text, delta, false_flags = "Awaiting clean twin", "—", "—"
+        if control is not None:
+            control_result = control["summary"]
+            before = control_result["final_test_accuracy"]
+            before_text = f"{before:.2%}" if before is not None else control_result["status"]
+            if before is not None and after is not None:
+                delta = f"{100 * (after - before):+.2f}"
+            rate = (control_result["detection"] or {}).get("honest_flag_rate")
+            if rate is not None:
+                false_flags = f"{rate:.1%}"
+        lines.append(
+            f"| {config['seed']} | {attack_label(config)} | {defence_label(config)} | "
+            f"{before_text} | {after_text} | {delta} | {false_flags} |"
+        )
+    return "\n".join(lines)
 
 
 def stealth_table(runs: list[dict[str, Any]]) -> str:

@@ -1,0 +1,42 @@
+# Time and measure the two memory-heavy clean E9 methods through calibration.
+name: e9_gpu_memory_preflight
+include: [datasets/cifar10.yaml]
+seeds: [62581]
+model:
+  name: resnet18
+  params: {norm_groups: 32}
+federation:
+  num_clients: 100
+  rounds: 6
+  partition: {name: dirichlet, params: {alpha: 0.5, min_samples: 64}}
+training:
+  lr: 0.05
+evaluation:
+  every_rounds: 10
+runtime:
+  device: cuda
+grid:
+  defence:
+    - name: per_client_cusum
+      params:
+        calibration_rounds: 5
+        variance_share: 0.99
+        reference: 0.5
+        threshold: 5.92
+        statistic: residual
+    - name: temporal
+      params:
+        alpha: 0.3
+        beta: 0.3
+        slack: 3.0
+        threshold: 12.0
+        freeze_level: 2.0
+        warmup: 5
+        use_common_motion: true
+        use_baseline: true
+        protect_baseline: true
+        seed_from_peers: false
+        use_persistence: true
+        use_peer_calibration: true
+        use_cusum: true
+        graduated_response: true

@@ -27,7 +27,7 @@ The hash identifies settings, not a code revision or environment. Use a differen
 
 ## Restart and reuse limits
 
-The current reuse check requires the saved commit to match the current commit and the current checkout to be clean. It does not verify that the saved checkout was clean, nor require identical package versions. Inspect saved provenance explicitly before reusing results. Final archives must contain only reviewed runs from the intended code and environment.
+The reuse check requires the same Git commit and a clean checkout both when the run was saved and when it is reused. Check package and hardware provenance separately before putting runs together in a final archive.
 
 There is no per-run writer lock. Do not submit the same variant and seed twice concurrently to the same results location. A folder without a summary may be running, failed or interrupted; check its scheduler state before restarting it.
 

@@ -1,0 +1,5 @@
+# Small paired fixture that fits inside the three-round synthetic smoke test.
+reference_clients: 4
+scenarios:
+  - seed: 0
+    attack: {name: sign_flip, num_malicious: 1, start_round: 2, params: {}}

@@ -1,6 +1,7 @@
 # Measure whether each attack is stealthy per round.
 # Attacks run against FedAvg, so nothing filters them while they are measured.
-name: e1_stealth_audit
+name: e1_stealth_audit_randomized
+scenario_file: scenarios/recorded_attacks.yaml
 include:
   - datasets/fashion_mnist.yaml
 
@@ -13,29 +14,3 @@ training:
 evaluation:
   every_rounds: 5
   stealth_audit: true
-
-grid:
-  attack:
-    - {name: none, num_malicious: 0, start_round: 1, params: {}}
-    - {name: sign_flip, num_malicious: 4, start_round: 1, params: {}}
-    - name: linear_ramp
-      num_malicious: 4
-      start_round: 1
-      params: {ramp: 0.5, honest_weight: 0.5}
-    - name: ramp_hold
-      num_malicious: 4
-      start_round: 1
-      params: {ramp: 0.5, honest_weight: 0.5, hold_after: 10}
-    - {name: bounded_drift, num_malicious: 4, start_round: 1, params: {epsilon: 0.5}}
-    - {name: bounded_drift, num_malicious: 4, start_round: 1, params: {epsilon: 1.0}}
-    - {name: alie, num_malicious: 4, start_round: 1, params: {z: null}}
-    - {name: alie, num_malicious: 4, start_round: 1, params: {z: 1.0}}
-    - {name: ipm, num_malicious: 4, start_round: 1, params: {epsilon: 0.4}}
-    - name: poisoned_fl
-      num_malicious: 4
-      start_round: 1
-      params: {initial_c: 8.0, window: 50, decay: 0.7, min_c: 0.5, p_value: 0.01}
-    - name: hybrid_pruning
-      num_malicious: 4
-      start_round: 1
-      params: {z_dense: null, z_sparse: 1.5, sparsity: 0.05}

@@ -1,0 +1,10 @@
+# The three draws from the matched laptop benchmark, recorded before comparing methods.
+# The reference federation had 20 clients. Each draw supplies a separate training seed.
+reference_clients: 20
+scenarios:
+  - seed: 62581
+    attack: {name: ipm, num_malicious: 2, start_round: 7, params: {epsilon: 0.26}}
+  - seed: 49568
+    attack: {name: bounded_drift, num_malicious: 4, start_round: 6, params: {epsilon: 0.401}}
+  - seed: 47734
+    attack: {name: sign_flip, num_malicious: 6, start_round: 12, params: {}}

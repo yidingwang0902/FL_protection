@@ -9,6 +9,7 @@ from temporal_fl.analysis.tables import (
     accuracy_table,
     by_partition,
     detection_table,
+    paired_accuracy_table,
     stealth_table,
 )
 from temporal_fl.paths import results_dir
@@ -30,6 +31,7 @@ def main() -> None:
     for partition, group in by_partition(runs).items():
         sections = [
             ("Final test accuracy", accuracy_table(group)),
+            ("Attacked run versus its matched clean run", paired_accuracy_table(group)),
             ("Attacker-rounds inside the honest range", stealth_table(group)),
             ("Client-level detection", detection_table(group)),
         ]

@@ -1,13 +1,11 @@
-# Every attack against every defence and detection baseline, on mildly non-IID data.
-# Attacks start after the warm-up, which gives the detectors clean rounds to learn from.
+# Every server configuration sees the same recorded attacks and matched clean controls.
 # per_client_cusum's threshold gives the paper's in-control run length of 30 rounds for
 # 20 clients (theory.false_alarm.fedrr_threshold), so expect false alarms in 100 rounds.
-# Not calibrated: tau and the backdoor boost need checking against the clean runs.
-name: e2_main_comparison
+# Not calibrated: tau needs checking against the clean runs.
+name: e2_main_comparison_randomized
+scenario_file: scenarios/recorded_attacks.yaml
 include:
   - datasets/fashion_mnist.yaml
-
-seeds: [0, 1, 2]
 
 federation:
   rounds: 100
@@ -21,50 +19,6 @@ evaluation:
   stealth_audit: true
 
 grid:
-  attack:
-    - {name: none, num_malicious: 0, start_round: 1, params: {}}
-    - {name: sign_flip, num_malicious: 4, start_round: 6, params: {}}
-    - name: linear_ramp
-      num_malicious: 4
-      start_round: 6
-      params: {ramp: 0.5, honest_weight: 0.5}
-    - name: ramp_hold
-      num_malicious: 4
-      start_round: 6
-      params: {ramp: 0.5, honest_weight: 0.5, hold_after: 10}
-    - {name: bounded_drift, num_malicious: 4, start_round: 6, params: {epsilon: 0.5}}
-    - {name: alie, num_malicious: 4, start_round: 6, params: {z: 1.0}}
-    - {name: alie, num_malicious: 4, start_round: 6, params: {z: null}}
-    - {name: ipm, num_malicious: 4, start_round: 6, params: {epsilon: 0.4}}
-    - name: min_max
-      num_malicious: 4
-      start_round: 6
-      params: {perturbation: std, gamma_init: 10.0, tolerance: 1.0e-5}
-    - name: min_sum
-      num_malicious: 4
-      start_round: 6
-      params: {perturbation: std, gamma_init: 10.0, tolerance: 1.0e-5}
-    - name: fang
-      num_malicious: 4
-      start_round: 6
-      params: {target: trimmed_mean, b: 2.0, num_byzantine: 4, tolerance: 1.0e-5}
-    - name: fang
-      num_malicious: 4
-      start_round: 6
-      params: {target: krum, b: 2.0, num_byzantine: 4, tolerance: 1.0e-5}
-    - name: hybrid_pruning
-      num_malicious: 4
-      start_round: 6
-      params: {z_dense: null, z_sparse: 1.5, sparsity: 0.05}
-    - name: poisoned_fl
-      num_malicious: 4
-      start_round: 6
-      params: {initial_c: 8.0, window: 50, decay: 0.7, min_c: 0.5, p_value: 0.01}
-    # boost 5 is clients / (attackers * server_lr), so the four together replace the model.
-    - name: backdoor
-      num_malicious: 4
-      start_round: 6
-      params: {target_label: 0, poison_fraction: 0.3, trigger_size: 3, boost: 5.0}
   defence:
     - {name: fedavg, params: {}}
     - {name: median, params: {}}

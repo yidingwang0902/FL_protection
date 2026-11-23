@@ -1,11 +1,10 @@
 # White-box adaptive attacker at varying strength: the share of the detector threshold
 # it allows its own score to reach. The search is costly: each round copies the defence
-# search_steps + 1 times.
-name: e7_adaptive_frontier
+# search_steps + 1 times. Counts and onsets come from the recorded draws.
+name: e7_adaptive_frontier_randomized
+scenario_file: scenarios/recorded_attacks.yaml
 include:
   - datasets/fashion_mnist.yaml
-
-seeds: [0, 1, 2]
 
 federation:
   rounds: 100
@@ -19,11 +18,8 @@ evaluation:
 
 grid:
   attack:
-    - {name: none, num_malicious: 0, start_round: 1, params: {}}
     - &adaptive
       name: white_box_adaptive
-      num_malicious: 4
-      start_round: 6
       params: &search {strength: 0.25, direction: fixed, max_gamma: 10.0, search_steps: 8, lookahead: 3}
     - {<<: *adaptive, params: {<<: *search, strength: 0.5}}
     - {<<: *adaptive, params: {<<: *search, strength: 0.75}}

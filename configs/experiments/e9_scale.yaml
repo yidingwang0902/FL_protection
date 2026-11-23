@@ -1,11 +1,10 @@
 # More clients, more rounds and ResNet-18, on non-IID CIFAR-10. FEMNIST is e9_scale_femnist.
 # 100 clients of ResNet-18 updates need about 4.5 GB each for the updates and for the
 # detector state, so request an 80 GB GPU. Rounds and lr are not calibrated.
-name: e9_scale
+name: e9_scale_randomized
+scenario_file: scenarios/recorded_attacks.yaml
 include:
   - datasets/cifar10.yaml
-
-seeds: [0, 1, 2, 3, 4]
 
 model:
   name: resnet18
@@ -23,23 +22,6 @@ evaluation:
   every_rounds: 10
 
 grid:
-  attack:
-    - {name: none, num_malicious: 0, start_round: 1, params: {}}
-    - {name: alie, num_malicious: 20, start_round: 6, params: {z: 1.0}}
-    - {name: ipm, num_malicious: 20, start_round: 6, params: {epsilon: 0.4}}
-    - name: min_max
-      num_malicious: 20
-      start_round: 6
-      params: {perturbation: std, gamma_init: 10.0, tolerance: 1.0e-5}
-    - name: linear_ramp
-      num_malicious: 20
-      start_round: 6
-      params: {ramp: 0.05, honest_weight: 1.0}
-    - {name: bounded_drift, num_malicious: 20, start_round: 6, params: {epsilon: 0.5}}
-    - name: poisoned_fl
-      num_malicious: 20
-      start_round: 6
-      params: {initial_c: 8.0, window: 50, decay: 0.7, min_c: 0.5, p_value: 0.01}
   defence:
     - {name: fedavg, params: {}}
     - {name: median, params: {}}

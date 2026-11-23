@@ -131,12 +131,15 @@ def _already_finished(run_dir: Path) -> bool:
     if not (run_dir / "summary.json").is_file():
         return False
     with open(run_dir / "provenance.json", encoding="utf-8") as handle:
-        previous = json.load(handle)["git"]["commit"]
+        previous = json.load(handle)["git"]
     current = git_state()
-    if previous is not None and previous == current["commit"] and not current["dirty"]:
+    if (
+        previous.get("commit") is not None and previous["commit"] == current["commit"]
+        and previous.get("dirty") is False and current["dirty"] is False
+    ):
         return True
     raise FinishedRunError(
-        f"{run_dir} is finished, but it came from commit {previous} and this code is "
+        f"{run_dir} is finished, but its saved Git state is {previous} and this code is "
         f"{current}. Use a new RESULTS_DIR rather than mixing code versions."
     )
 

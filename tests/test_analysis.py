@@ -100,7 +100,7 @@ def test_reports_use_the_exact_clean_twin_and_keep_adaptive_directions_separate(
 def _script(name, *arguments, env_results):
     environment = {"RESULTS_DIR": str(env_results), "PYTHONPATH": str(REPO_ROOT / "src")}
     return subprocess.run(
-        [sys.executable, str(REPO_ROOT / "scripts" / name), *arguments],
+        [sys.executable, str(REPO_ROOT / "scripts" / "analysis" / name), *arguments],
         capture_output=True,
         text=True,
         env={**os.environ, **environment},

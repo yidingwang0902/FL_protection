@@ -34,9 +34,9 @@ There is no per-run writer lock. Do not submit the same variant and seed twice c
 ## From runs to tables and figures
 
 Every reported number should come from saved runs, through
-`scripts/make_tables.py` and `scripts/make_figures.py`. Both mark their output as not
+`scripts/analysis/make_tables.py` and `scripts/analysis/make_figures.py`. Both mark their output as not
 final when its runs come from more than one commit or from uncommitted code. This provenance warning is not a correctness check for grouping, metrics or statistical interpretation.
-`scripts/audit_results.py` lists missing, failed and inconsistent runs.
+`scripts/analysis/audit_results.py` lists missing, failed and inconsistent runs.
 
 Keep raw run folders if a presentation script needs correction. `runs.csv` preserves full settings and summary fields, while `metrics.jsonl` also contains round-level fields absent from summaries. Inspect those records for attack-specific metrics and detection traces.
 

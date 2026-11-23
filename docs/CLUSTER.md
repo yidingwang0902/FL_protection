@@ -89,7 +89,7 @@ Once all calibration runs finish, select the threshold closest to a 5% honest-su
 
 ```bash
 source slurm/env.sh
-python scripts/calibrate_thresholds.py --config configs/preflight/threshold_calibration.yaml \
+python scripts/analysis/calibrate_thresholds.py --config configs/preflight/threshold_calibration.yaml \
   --target 0.05 --from-round 6 --count-study "$RESULTS_DIR/calibrated_count.yaml" \
   --held-out-seeds 2401 2402 2403
 python scripts/generate_grid.py --config "$RESULTS_DIR/calibrated_count.yaml"
@@ -103,10 +103,10 @@ Keep `calibration.json` and the generated YAML with the batch. Use the clean run
 On a login node, after `source slurm/env.sh`:
 
 ```bash
-python scripts/audit_results.py --config configs/experiments/<file>.yaml
-python scripts/make_tables.py <experiment>
-python scripts/make_figures.py <experiment>
-python scripts/collect_results.py <experiment>
+python scripts/analysis/audit_results.py --config configs/experiments/<file>.yaml
+python scripts/analysis/make_tables.py <experiment>
+python scripts/analysis/make_figures.py <experiment>
+python scripts/analysis/collect_results.py <experiment>
 ```
 
 Use the `name` field in the YAML for `<experiment>`. For the current study the result folder names end in `_randomized`.

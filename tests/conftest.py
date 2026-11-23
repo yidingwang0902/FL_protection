@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any, Callable
 
@@ -10,6 +11,10 @@ import torch
 import yaml
 
 import temporal_fl.config  # noqa: F401  (imports populate the registries)
+
+# Deterministic runs need this before cuBLAS starts. A run sets it itself, but here an
+# earlier test may already have used the GPU, so it is set for the whole session.
+os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 
 SMALL_RUN = {
     "name": "test_run",

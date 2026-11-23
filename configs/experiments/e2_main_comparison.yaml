@@ -1,2 +1,118 @@
-# All attacks against all defences.
-# TODO: not filled in yet.
+# Every attack against every defence and detection baseline, on mildly non-IID data.
+# Attacks start after the warm-up, which gives the detectors clean rounds to learn from.
+# per_client_cusum's threshold gives the paper's in-control run length of 30 rounds for
+# 20 clients (theory.false_alarm.fedrr_threshold), so expect false alarms in 100 rounds.
+# Not calibrated: tau and the backdoor boost need checking against the clean runs.
+name: e2_main_comparison
+include:
+  - datasets/fashion_mnist.yaml
+
+seeds: [0, 1, 2]
+
+federation:
+  rounds: 100
+  partition: {name: dirichlet, params: {alpha: 0.5, min_samples: 256}}
+
+training:
+  lr: 0.05
+
+evaluation:
+  every_rounds: 5
+  stealth_audit: true
+
+grid:
+  attack:
+    - {name: none, num_malicious: 0, start_round: 1, params: {}}
+    - {name: sign_flip, num_malicious: 4, start_round: 6, params: {}}
+    - name: linear_ramp
+      num_malicious: 4
+      start_round: 6
+      params: {ramp: 0.5, honest_weight: 0.5}
+    - name: ramp_hold
+      num_malicious: 4
+      start_round: 6
+      params: {ramp: 0.5, honest_weight: 0.5, hold_after: 10}
+    - {name: bounded_drift, num_malicious: 4, start_round: 6, params: {epsilon: 0.5}}
+    - {name: alie, num_malicious: 4, start_round: 6, params: {z: 1.0}}
+    - {name: alie, num_malicious: 4, start_round: 6, params: {z: null}}
+    - {name: ipm, num_malicious: 4, start_round: 6, params: {epsilon: 0.4}}
+    - name: min_max
+      num_malicious: 4
+      start_round: 6
+      params: {perturbation: std, gamma_init: 10.0, tolerance: 1.0e-5}
+    - name: min_sum
+      num_malicious: 4
+      start_round: 6
+      params: {perturbation: std, gamma_init: 10.0, tolerance: 1.0e-5}
+    - name: fang
+      num_malicious: 4
+      start_round: 6
+      params: {target: trimmed_mean, b: 2.0, num_byzantine: 4, tolerance: 1.0e-5}
+    - name: fang
+      num_malicious: 4
+      start_round: 6
+      params: {target: krum, b: 2.0, num_byzantine: 4, tolerance: 1.0e-5}
+    - name: hybrid_pruning
+      num_malicious: 4
+      start_round: 6
+      params: {z_dense: null, z_sparse: 1.5, sparsity: 0.05}
+    - name: poisoned_fl
+      num_malicious: 4
+      start_round: 6
+      params: {initial_c: 8.0, window: 50, decay: 0.7, min_c: 0.5, p_value: 0.01}
+    # boost 5 is clients / (attackers * server_lr), so the four together replace the model.
+    - name: backdoor
+      num_malicious: 4
+      start_round: 6
+      params: {target_label: 0, poison_fraction: 0.3, trigger_size: 3, boost: 5.0}
+  defence:
+    - {name: fedavg, params: {}}
+    - {name: median, params: {}}
+    - {name: trimmed_mean, params: {trim_fraction: 0.2}}
+    - {name: multi_krum, params: {num_byzantine: 4, num_selected: 16}}
+    - {name: geometric_median, params: {iterations: 10, smoothing: 1.0e-6}}
+    - {name: centred_clipping, params: {tau: 0.5, iterations: 1}}
+    - name: dnc
+      params: {num_byzantine: 4, filter_fraction: 1.0, iterations: 5, subsample_dims: 10000}
+    - {name: flame, params: {noise_level: 0.001}}
+    - {name: foolsgold, params: {kappa: 1.0}}
+    - {name: fltrust, params: {root_size: 100}}
+    - {name: fldetector, params: {window: 10, max_clusters: 5, gap_references: 10}}
+    - {name: custodian_fl, params: {gamma: 0.5, lam: 0.5}}
+    - {name: norm_test, params: {threshold: 3.0, two_sided: true}}
+    - {name: per_round_robust_z, params: {threshold: 3.0}}
+    - name: per_client_cusum
+      params:
+        calibration_rounds: 5
+        variance_share: 0.99
+        reference: 0.5
+        threshold: 4.48
+        statistic: residual
+    - name: per_client_cusum
+      params:
+        calibration_rounds: 5
+        variance_share: 0.99
+        reference: 0.5
+        threshold: 4.48
+        statistic: norm
+    - name: temporal
+      params: &dissertation
+        alpha: 0.3
+        beta: 0.3
+        slack: 3.0
+        threshold: 12.0
+        freeze_level: 2.0
+        warmup: 5
+        use_common_motion: true
+        use_baseline: true
+        protect_baseline: true
+        seed_from_peers: false
+        use_persistence: true
+        use_peer_calibration: true
+        use_cusum: true
+        graduated_response: true
+    - name: temporal
+      params:
+        <<: *dissertation
+        alpha: 0.02
+        protect_baseline: false

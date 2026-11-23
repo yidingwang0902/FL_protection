@@ -1,2 +1,72 @@
-# More clients, more rounds, ResNet-18 and FEMNIST.
-# TODO: not filled in yet.
+# More clients, more rounds and ResNet-18, on non-IID CIFAR-10. FEMNIST is e9_scale_femnist.
+# 100 clients of ResNet-18 updates need about 4.5 GB each for the updates and for the
+# detector state, so request an 80 GB GPU. Rounds and lr are not calibrated.
+name: e9_scale
+include:
+  - datasets/cifar10.yaml
+
+seeds: [0, 1, 2, 3, 4]
+
+model:
+  name: resnet18
+  params: {norm_groups: 32}
+
+federation:
+  num_clients: 100
+  rounds: 200
+  partition: {name: dirichlet, params: {alpha: 0.5, min_samples: 64}}
+
+training:
+  lr: 0.05
+
+evaluation:
+  every_rounds: 10
+
+grid:
+  attack:
+    - {name: none, num_malicious: 0, start_round: 1, params: {}}
+    - {name: alie, num_malicious: 20, start_round: 6, params: {z: 1.0}}
+    - {name: ipm, num_malicious: 20, start_round: 6, params: {epsilon: 0.4}}
+    - name: min_max
+      num_malicious: 20
+      start_round: 6
+      params: {perturbation: std, gamma_init: 10.0, tolerance: 1.0e-5}
+    - name: linear_ramp
+      num_malicious: 20
+      start_round: 6
+      params: {ramp: 0.05, honest_weight: 1.0}
+    - {name: bounded_drift, num_malicious: 20, start_round: 6, params: {epsilon: 0.5}}
+    - name: poisoned_fl
+      num_malicious: 20
+      start_round: 6
+      params: {initial_c: 8.0, window: 50, decay: 0.7, min_c: 0.5, p_value: 0.01}
+  defence:
+    - {name: fedavg, params: {}}
+    - {name: median, params: {}}
+    - {name: trimmed_mean, params: {trim_fraction: 0.2}}
+    - {name: multi_krum, params: {num_byzantine: 20, num_selected: 80}}
+    # threshold: in-control run length 30 for 100 clients (fedrr_threshold).
+    - name: per_client_cusum
+      params:
+        calibration_rounds: 5
+        variance_share: 0.99
+        reference: 0.5
+        threshold: 5.92
+        statistic: residual
+    - name: temporal
+      params: &dissertation
+        alpha: 0.3
+        beta: 0.3
+        slack: 3.0
+        threshold: 12.0
+        freeze_level: 2.0
+        warmup: 5
+        use_common_motion: true
+        use_baseline: true
+        protect_baseline: true
+        seed_from_peers: false
+        use_persistence: true
+        use_peer_calibration: true
+        use_cusum: true
+        graduated_response: true
+    - {name: temporal, params: {<<: *dissertation, alpha: 0.02, protect_baseline: false}}

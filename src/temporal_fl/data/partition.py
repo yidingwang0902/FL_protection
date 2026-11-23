@@ -1,4 +1,8 @@
-"""IID and Dirichlet(alpha) label partitions with a minimum-shard guard."""
+"""IID, Dirichlet(alpha) and natural (one writer per client) partitions.
+
+Every partition receives the training labels and, for datasets that have them, the
+writer of each sample (`groups`). Only the natural partition uses `groups`.
+"""
 
 from __future__ import annotations
 
@@ -11,7 +15,12 @@ _MAX_ATTEMPTS = 100
 
 @PARTITIONS.register("iid")
 def iid_partition(
-    labels: np.ndarray, num_clients: int, rng: np.random.Generator, *, min_samples: int
+    labels: np.ndarray,
+    num_clients: int,
+    rng: np.random.Generator,
+    groups: np.ndarray | None = None,
+    *,
+    min_samples: int,
 ) -> list[np.ndarray]:
     shards = np.array_split(rng.permutation(len(labels)), num_clients)
     if min(len(shard) for shard in shards) < min_samples:
@@ -26,6 +35,7 @@ def dirichlet_partition(
     labels: np.ndarray,
     num_clients: int,
     rng: np.random.Generator,
+    groups: np.ndarray | None = None,
     *,
     alpha: float,
     min_samples: int,
@@ -48,3 +58,25 @@ def dirichlet_partition(
         f"no Dirichlet(alpha={alpha}) partition gave {num_clients} clients "
         f"{min_samples} samples each in {_MAX_ATTEMPTS} attempts"
     )
+
+
+@PARTITIONS.register("natural")
+def natural_partition(
+    labels: np.ndarray,
+    num_clients: int,
+    rng: np.random.Generator,
+    groups: np.ndarray | None = None,
+    *,
+    min_samples: int,
+) -> list[np.ndarray]:
+    """Each client is one randomly chosen writer with at least `min_samples` samples."""
+    if groups is None:
+        raise ConfigError("the natural partition needs a dataset that records each writer")
+    writers, counts = np.unique(groups, return_counts=True)
+    eligible = writers[counts >= min_samples]
+    if len(eligible) < num_clients:
+        raise ConfigError(
+            f"only {len(eligible)} writers have {min_samples} samples, need {num_clients}"
+        )
+    chosen = rng.choice(eligible, size=num_clients, replace=False)
+    return [np.flatnonzero(groups == writer) for writer in chosen]

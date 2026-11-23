@@ -23,6 +23,7 @@ class DatasetBundle:
     test_x: torch.Tensor
     test_y: torch.Tensor
     num_classes: int
+    train_groups: torch.Tensor | None = None  # writer of each training sample, if known
 
     @property
     def input_shape(self) -> tuple[int, ...]:
@@ -35,6 +36,7 @@ class DatasetBundle:
             self.test_x.to(device),
             self.test_y.to(device),
             self.num_classes,
+            self.train_groups,
         )
 
 

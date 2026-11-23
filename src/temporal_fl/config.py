@@ -4,6 +4,9 @@ Merge order is base.yaml, then each file in the experiment's `include` list, the
 the experiment file. A `params` block replaces the earlier one instead of merging
 with it, so switching component never inherits the previous component's settings.
 
+An experiment file may hold a `grid`, mapping a section to a list of overrides for it.
+Every combination is one variant, numbered from 0, and is validated like a full config.
+
 The dataclasses have no defaults: a setting absent from every YAML file is an error.
 """
 
@@ -11,6 +14,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import itertools
 import json
 import re
 from dataclasses import dataclass
@@ -66,6 +70,7 @@ class TrainingConfig:
 class EvaluationConfig:
     every_rounds: int
     batch_size: int
+    stealth_audit: bool
 
 
 @dataclass(frozen=True)
@@ -88,15 +93,32 @@ class ExperimentConfig:
     runtime: RuntimeConfig
 
 
-def load_config(path: str | Path) -> ExperimentConfig:
+def load_variants(path: str | Path) -> list[ExperimentConfig]:
+    """Every variant of an experiment file; a file without a grid has exactly one."""
     experiment = _read_yaml(Path(path))
+    grid = experiment.pop("grid", {})
     merged = _read_yaml(CONFIG_DIR / "base.yaml")
     for include in experiment.pop("include", []):
         merged = _merge(merged, _read_yaml(CONFIG_DIR / include))
     merged = _merge(merged, experiment)
-    config = _build(ExperimentConfig, merged, "config")
-    _validate(config)
-    return config
+
+    axes = [[(section, entry) for entry in entries] for section, entries in grid.items()]
+    variants = []
+    for choices in itertools.product(*axes):
+        settings = merged
+        for section, entry in choices:
+            settings = _merge(settings, {section: entry})
+        config = _build(ExperimentConfig, settings, f"variant {len(variants)}")
+        _validate(config)
+        variants.append(config)
+    return variants
+
+
+def load_config(path: str | Path) -> ExperimentConfig:
+    variants = load_variants(path)
+    if len(variants) != 1:
+        raise ConfigError(f"{Path(path).name} defines {len(variants)} variants, so choose one")
+    return variants[0]
 
 
 def run_settings(config: ExperimentConfig, seed: int) -> dict[str, Any]:
@@ -204,7 +226,8 @@ def _validate(config: ExperimentConfig) -> None:
         )
 
     # Attacks and defences validate their settings on construction.
-    ATTACKS.build(attack.name, attack.params)
+    built_attack = ATTACKS.build(attack.name, attack.params)
+    built_attack.check_config(attack.num_malicious, attack.start_round, federation.rounds)
     DEFENCES.build(config.defence.name, config.defence.params)
     DATASETS.check(config.dataset.name, config.dataset.params)
     MODELS.check(config.model.name, config.model.params)

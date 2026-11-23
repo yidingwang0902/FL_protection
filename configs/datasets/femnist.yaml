@@ -1,2 +1,19 @@
-# FEMNIST settings.
-# TODO: not filled in yet.
+# FEMNIST settings. Data comes from LEAF's preprocessing: see src/temporal_fl/data/leaf.py.
+# mean and std are placeholders for LEAF's [0, 1] pixels. Recompute them from the data.
+dataset:
+  name: femnist
+  params:
+    mean: [0.5]
+    std: [0.5]
+
+model:
+  name: small_cnn
+  params:
+    channels: [32, 64]
+    hidden: 128
+
+federation:
+  partition:
+    name: natural
+    params:
+      min_samples: 64

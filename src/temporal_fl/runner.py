@@ -16,9 +16,12 @@ import numpy as np
 import torch
 import yaml
 
-from temporal_fl.config import load_config, run_identity, run_settings
+from temporal_fl.config import load_variants, run_identity, run_settings
 from temporal_fl.federation.server import run_rounds
 from temporal_fl.federation.updates import flatten_parameters, require_parameters_only
+from temporal_fl.metrics.cost import cost_summary
+from temporal_fl.metrics.detection import detection_summary
+from temporal_fl.metrics.stealth import stealth_summary
 from temporal_fl.paths import data_dir, results_dir
 from temporal_fl.provenance import collect_provenance, git_state
 from temporal_fl.registry import ATTACKS, DATASETS, DEFENCES, MODELS, PARTITIONS
@@ -29,9 +32,9 @@ class FinishedRunError(RuntimeError):
     """A finished run exists for these settings but cannot be shown to match this code."""
 
 
-def run_experiment(config_path: str | Path, seed: int) -> Path:
-    """Run one config and seed, and return the run folder."""
-    config = load_config(config_path)
+def run_experiment(config_path: str | Path, seed: int, variant: int = 0) -> Path:
+    """Run one variant of a config with one seed, and return the run folder."""
+    config = load_variants(config_path)[variant]
     settings = run_settings(config, seed)
     run_id = run_identity(settings)
     run_dir = results_dir() / config.name / f"seed{seed}-{run_id}"
@@ -51,12 +54,14 @@ def run_experiment(config_path: str | Path, seed: int) -> Path:
 
     federation = config.federation
     partition_rng = np.random.default_rng(derive_seed(seed, "partition"))
+    groups = data.train_groups.cpu().numpy() if data.train_groups is not None else None
     shards = PARTITIONS.build(
         federation.partition.name,
         federation.partition.params,
         data.train_y.cpu().numpy(),
         federation.num_clients,
         partition_rng,
+        groups,
     )
     shards = [torch.as_tensor(shard, device=device) for shard in shards]
 
@@ -77,27 +82,33 @@ def run_experiment(config_path: str | Path, seed: int) -> Path:
     attack = ATTACKS.build(config.attack.name, config.attack.params)
     defence = DEFENCES.build(config.defence.name, config.defence.params)
 
-    last: dict[str, Any] = {}
+    records: list[dict[str, Any]] = []
     evaluated: dict[str, Any] = {}
     with open(run_dir / "metrics.jsonl", "w", encoding="utf-8") as metrics:
         rounds = run_rounds(config, seed, data, shards, model, attack, defence, malicious)
         for record in rounds:
             metrics.write(json.dumps(record) + "\n")
             metrics.flush()
-            last = record
+            records.append(record)
             if "test_accuracy" in record:
                 evaluated = record
 
+    onset = config.attack.start_round if malicious else None
+    diverged = records[-1].get("diverged", False)
     _write_json(
         run_dir / "summary.json",
         {
             "run_id": run_id,
-            "status": "diverged" if last.get("diverged") else "completed",
-            "rounds_completed": last["round"],
-            "final_test_accuracy": evaluated.get("test_accuracy"),
-            "final_test_loss": evaluated.get("test_loss"),
+            "status": "diverged" if diverged else "completed",
+            "rounds_completed": records[-1]["round"],
+            "final_test_accuracy": None if diverged else evaluated.get("test_accuracy"),
+            "final_test_loss": None if diverged else evaluated.get("test_loss"),
+            "last_test_accuracy": evaluated.get("test_accuracy"),
             "malicious_clients": malicious,
-            "attack_onset": config.attack.start_round if malicious else None,
+            "attack_onset": onset,
+            "detection": detection_summary(records, malicious, onset),
+            "stealth": stealth_summary(records),
+            "cost": cost_summary(records),
             "num_parameters": flatten_parameters(model).numel(),
             "wall_seconds": time.perf_counter() - started,
         },

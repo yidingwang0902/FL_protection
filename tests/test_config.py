@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from temporal_fl.config import load_config, run_identity, run_settings
+from temporal_fl.config import load_config, load_variants, run_identity, run_settings
 from temporal_fl.paths import CONFIG_DIR
 from temporal_fl.registry import ConfigError, Registry
 
@@ -130,3 +130,50 @@ def test_adding_seeds_keeps_existing_run_identities(write_config):
     before = run_settings(load_config(write_config(seeds=[0])), 0)
     after = run_settings(load_config(write_config(seeds=[0, 1, 2])), 0)
     assert run_identity(before) == run_identity(after)
+
+
+def test_grid_expands_every_combination(write_config):
+    grid = {
+        "defence": [
+            {"name": "fedavg", "params": {}},
+            {"name": "median", "params": {}},
+            {"name": "trimmed_mean", "params": {"trim_fraction": 0.2}},
+        ],
+        "training": [{"lr": 0.01}, {"lr": 0.02}],
+    }
+    variants = load_variants(write_config(grid=grid))
+    assert len(variants) == 6
+    assert {(variant.defence.name, variant.training.lr) for variant in variants} == {
+        (defence, lr) for defence in ("fedavg", "median", "trimmed_mean") for lr in (0.01, 0.02)
+    }
+
+
+def test_grid_variants_have_different_identities(write_config):
+    grid = {"training": [{"lr": 0.01}, {"lr": 0.02}]}
+    first, second = load_variants(write_config(grid=grid))
+    assert run_identity(run_settings(first, 0)) != run_identity(run_settings(second, 0))
+
+
+def test_every_grid_variant_is_validated(write_config):
+    grid = {"defence": [{"name": "fedavg", "params": {}}, {"name": "nonsense", "params": {}}]}
+    with pytest.raises(ConfigError, match="nonsense"):
+        load_variants(write_config(grid=grid))
+
+
+def test_a_grid_needs_a_chosen_variant(write_config):
+    grid = {"training": [{"lr": 0.01}, {"lr": 0.02}]}
+    with pytest.raises(ConfigError, match="2 variants"):
+        load_config(write_config(grid=grid))
+
+
+def test_experiment_grids_load():
+    assert len(load_variants(CONFIG_DIR / "experiments" / "e1_stealth_audit.yaml")) == 11
+
+
+@pytest.mark.parametrize("name", ["e3_heterogeneity.yaml", "e3_heterogeneity_cifar10.yaml"])
+def test_heterogeneity_grids_cover_both_partitions_with_clean_runs(name):
+    variants = load_variants(CONFIG_DIR / "experiments" / name)
+    assert len(variants) == 2 * 9 * 8
+    assert {config.federation.partition.params["alpha"] for config in variants} == {0.5, 0.1}
+    clean = [config for config in variants if config.attack.num_malicious == 0]
+    assert len(clean) == 2 * 8

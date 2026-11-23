@@ -23,6 +23,7 @@ training:
 evaluation:
   every_rounds: 1
   batch_size: 512
+  stealth_audit: false
 
 attack:
   name: none

@@ -1,2 +1,58 @@
-# Switch off each detector component.
-# TODO: not filled in yet.
+# Switch off each detector component, one at a time.
+# The full detector uses the dissertation settings until the design is agreed.
+name: e4_ablation
+include:
+  - datasets/fashion_mnist.yaml
+
+seeds: [0, 1, 2]
+
+federation:
+  rounds: 100
+  partition: {name: dirichlet, params: {alpha: 0.5, min_samples: 256}}
+
+training:
+  lr: 0.05
+
+evaluation:
+  every_rounds: 5
+
+grid:
+  attack:
+    - {name: none, num_malicious: 0, start_round: 1, params: {}}
+    - {name: sign_flip, num_malicious: 4, start_round: 6, params: {}}
+    - name: linear_ramp
+      num_malicious: 4
+      start_round: 6
+      params: {ramp: 0.05, honest_weight: 1.0}
+    - {name: bounded_drift, num_malicious: 4, start_round: 6, params: {epsilon: 0.5}}
+    - {name: alie, num_malicious: 4, start_round: 6, params: {z: 1.0}}
+    - {name: ipm, num_malicious: 4, start_round: 6, params: {epsilon: 0.4}}
+    - name: min_max
+      num_malicious: 4
+      start_round: 6
+      params: {perturbation: std, gamma_init: 10.0, tolerance: 1.0e-5}
+  defence:
+    - name: temporal
+      params: &full
+        alpha: 0.3
+        beta: 0.3
+        slack: 3.0
+        threshold: 12.0
+        freeze_level: 2.0
+        warmup: 5
+        use_common_motion: true
+        use_baseline: true
+        protect_baseline: true
+        seed_from_peers: false
+        use_persistence: true
+        use_peer_calibration: true
+        use_cusum: true
+        graduated_response: true
+    - {name: temporal, params: {<<: *full, use_common_motion: false}}
+    - {name: temporal, params: {<<: *full, use_baseline: false}}
+    - {name: temporal, params: {<<: *full, protect_baseline: false}}
+    - {name: temporal, params: {<<: *full, seed_from_peers: true}}
+    - {name: temporal, params: {<<: *full, use_persistence: false}}
+    - {name: temporal, params: {<<: *full, use_peer_calibration: false}}
+    - {name: temporal, params: {<<: *full, use_cusum: false}}
+    - {name: temporal, params: {<<: *full, graduated_response: false}}

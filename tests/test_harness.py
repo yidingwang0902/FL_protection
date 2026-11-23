@@ -13,6 +13,7 @@ from temporal_fl.config import TrainingConfig
 from temporal_fl.data.datasets import load_synthetic
 from temporal_fl.federation.client import local_update
 from temporal_fl.federation.updates import flatten_parameters
+from temporal_fl.metrics.cost import COST_KEYS
 from temporal_fl.registry import DATASETS, MODELS
 from temporal_fl.runner import FinishedRunError, resolve_device, run_experiment
 
@@ -29,6 +30,12 @@ def _summary(run_dir: Path) -> dict:
 
 def _metrics(run_dir: Path) -> str:
     return (run_dir / "metrics.jsonl").read_text(encoding="utf-8")
+
+
+def _outcome(run_dir: Path) -> list[dict]:
+    """The per-round records without timing fields, which differ between identical runs."""
+    records = [json.loads(line) for line in _metrics(run_dir).splitlines()]
+    return [{k: v for k, v in record.items() if k not in COST_KEYS} for record in records]
 
 
 def test_training_learns_on_each_device(write_config, results, device):
@@ -48,13 +55,13 @@ def test_same_seed_repeats_exactly_on_each_device(write_config, tmp_path, monkey
     outputs = []
     for folder in ("first", "second"):
         monkeypatch.setenv("RESULTS_DIR", str(tmp_path / folder))
-        outputs.append(_metrics(run_experiment(path, 0)))
+        outputs.append(_outcome(run_experiment(path, 0)))
     assert outputs[0] == outputs[1]
 
 
 def test_different_seeds_differ(write_config, results):
     path = write_config()
-    assert _metrics(run_experiment(path, 0)) != _metrics(run_experiment(path, 1))
+    assert _outcome(run_experiment(path, 0)) != _outcome(run_experiment(path, 1))
 
 
 def test_settings_that_differ_never_share_a_folder(write_config, results):
@@ -105,11 +112,11 @@ def test_finished_run_is_not_replaced_by_other_code(write_config, results, monke
 def test_unfinished_run_is_restarted(write_config, results):
     path = write_config()
     run_dir = run_experiment(path, 0)
-    expected = _metrics(run_dir)
+    expected = _outcome(run_dir)
     (run_dir / "summary.json").unlink()
     (run_dir / "metrics.jsonl").write_text("partial", encoding="utf-8")
     run_experiment(path, 0)
-    assert _metrics(run_dir) == expected
+    assert _outcome(run_dir) == expected
 
 
 def test_results_location_comes_from_the_environment(write_config, results):

@@ -1,4 +1,7 @@
-"""Download datasets into the configured data directory."""
+"""Download datasets into the configured data directory.
+
+FEMNIST is not available here: it needs LEAF's preprocessing (see temporal_fl/data/leaf.py).
+"""
 
 from __future__ import annotations
 

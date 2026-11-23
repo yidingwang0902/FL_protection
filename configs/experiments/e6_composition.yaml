@@ -1,2 +1,76 @@
-# Detector composed with robust aggregators.
-# TODO: not filled in yet.
+# The detector composed with robust aggregators, against each part alone.
+# Includes the peer-seeded baseline, the design candidate for the freeze trap.
+name: e6_composition
+include:
+  - datasets/fashion_mnist.yaml
+
+seeds: [0, 1, 2]
+
+federation:
+  rounds: 100
+  partition: {name: dirichlet, params: {alpha: 0.5, min_samples: 256}}
+
+training:
+  lr: 0.05
+
+evaluation:
+  every_rounds: 5
+
+grid:
+  attack:
+    - {name: none, num_malicious: 0, start_round: 1, params: {}}
+    - {name: sign_flip, num_malicious: 4, start_round: 6, params: {}}
+    - {name: alie, num_malicious: 4, start_round: 6, params: {z: 1.0}}
+    - {name: ipm, num_malicious: 4, start_round: 6, params: {epsilon: 0.4}}
+    - name: min_max
+      num_malicious: 4
+      start_round: 6
+      params: {perturbation: std, gamma_init: 10.0, tolerance: 1.0e-5}
+    - name: min_sum
+      num_malicious: 4
+      start_round: 6
+      params: {perturbation: std, gamma_init: 10.0, tolerance: 1.0e-5}
+    - name: fang
+      num_malicious: 4
+      start_round: 6
+      params: {target: trimmed_mean, b: 2.0, num_byzantine: 4, tolerance: 1.0e-5}
+    - name: linear_ramp
+      num_malicious: 4
+      start_round: 6
+      params: {ramp: 0.05, honest_weight: 1.0}
+    - {name: bounded_drift, num_malicious: 4, start_round: 6, params: {epsilon: 0.5}}
+  defence:
+    - {name: median, params: {}}
+    - {name: trimmed_mean, params: {trim_fraction: 0.2}}
+    - name: temporal
+      params: &dissertation
+        alpha: 0.3
+        beta: 0.3
+        slack: 3.0
+        threshold: 12.0
+        freeze_level: 2.0
+        warmup: 5
+        use_common_motion: true
+        use_baseline: true
+        protect_baseline: true
+        seed_from_peers: false
+        use_persistence: true
+        use_peer_calibration: true
+        use_cusum: true
+        graduated_response: true
+    - name: temporal
+      params: &peer_seeded
+        <<: *dissertation
+        seed_from_peers: true
+    - name: composed
+      params:
+        detector: {name: temporal, params: *dissertation}
+        aggregator: {name: median, params: {}}
+    - name: composed
+      params:
+        detector: {name: temporal, params: *dissertation}
+        aggregator: {name: trimmed_mean, params: {trim_fraction: 0.2}}
+    - name: composed
+      params:
+        detector: {name: temporal, params: *peer_seeded}
+        aggregator: {name: trimmed_mean, params: {trim_fraction: 0.2}}

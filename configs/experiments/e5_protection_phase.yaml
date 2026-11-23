@@ -1,2 +1,54 @@
-# Sweep ramp rate against baseline rate.
-# TODO: not filled in yet.
+# Sweep ramp rate against baseline rate, with and without the baseline freeze.
+# The ramp is added to a full honest update, so only the ramp itself is abnormal.
+name: e5_protection_phase
+include:
+  - datasets/fashion_mnist.yaml
+
+seeds: [0, 1, 2]
+
+federation:
+  rounds: 100
+  partition: {name: dirichlet, params: {alpha: 0.5, min_samples: 256}}
+
+training:
+  lr: 0.05
+
+evaluation:
+  every_rounds: 5
+
+grid:
+  attack:
+    - {name: none, num_malicious: 0, start_round: 1, params: {}}
+    - &ramp
+      name: linear_ramp
+      num_malicious: 4
+      start_round: 6
+      params: {ramp: 0.01, honest_weight: 1.0}
+    - {<<: *ramp, params: {ramp: 0.03, honest_weight: 1.0}}
+    - {<<: *ramp, params: {ramp: 0.1, honest_weight: 1.0}}
+    - {<<: *ramp, params: {ramp: 0.3, honest_weight: 1.0}}
+    - {<<: *ramp, params: {ramp: 1.0, honest_weight: 1.0}}
+  defence:
+    - name: temporal
+      params: &base
+        alpha: 0.01
+        beta: 0.3
+        slack: 3.0
+        threshold: 12.0
+        freeze_level: 2.0
+        warmup: 5
+        use_common_motion: true
+        use_baseline: true
+        protect_baseline: true
+        seed_from_peers: false
+        use_persistence: true
+        use_peer_calibration: true
+        use_cusum: true
+        graduated_response: true
+    - {name: temporal, params: {<<: *base, alpha: 0.03}}
+    - {name: temporal, params: {<<: *base, alpha: 0.1}}
+    - {name: temporal, params: {<<: *base, alpha: 0.3}}
+    - {name: temporal, params: {<<: *base, protect_baseline: false}}
+    - {name: temporal, params: {<<: *base, alpha: 0.03, protect_baseline: false}}
+    - {name: temporal, params: {<<: *base, alpha: 0.1, protect_baseline: false}}
+    - {name: temporal, params: {<<: *base, alpha: 0.3, protect_baseline: false}}

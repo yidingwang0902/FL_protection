@@ -1,37 +1,40 @@
-# Temporal FL Defence
+# FL Protection
 
-A server-side defence that detects slow, persistent poisoning in cross-silo federated learning. It accumulates evidence across rounds and protects each client's baseline from contamination by that client's own updates.
+FL Protection is a research prototype for detecting persistent model poisoning in cross-silo federated learning. The server tracks each client's updates across rounds, measures persistent deviations from its reference baseline and uses accumulated evidence to weight updates during aggregation.
 
-**Status:** early development. The experiment harness runs end to end with FedAvg and no attack. The detector, attacks, comparison baselines and analysis are still placeholders, and there are no results yet.
+The repository includes a configurable training harness, robust aggregation and detection baselines, simulated poisoning benchmarks, and scripts for analysing results. Calibration and cluster validation are pending.
+
+## Quick start
+
+Follow the [setup guide](docs/SETUP.md) to create a Python environment on Windows or Linux and install the project. From the repository root, check the environment and run the three-round synthetic experiment:
+
+```bash
+python scripts/verify_environment.py
+python scripts/run_experiment.py --config configs/experiments/e0_smoke.yaml --seed 0
+```
+
+The smoke test requires no dataset download. The default device selection uses CUDA when available. Add `--require-gpu` to the environment check to verify GPU access explicitly.
+
+## Run experiments
+
+| Task | Guide |
+| --- | --- |
+| Install dependencies and prepare datasets | [Setup](docs/SETUP.md) |
+| Choose a benchmark and preview its variants | [Experiment catalogue](docs/EXPERIMENTS.md) |
+| Submit a pilot or experiment grid with Slurm | [Cluster runbook](docs/CLUSTER.md) |
+| Audit, compare and archive results | [Reproducibility](docs/REPRODUCIBILITY.md) |
+
+YAML files in `configs/experiments/` inherit shared defaults from `configs/base.yaml` and can include dataset settings. Each variant and seed defines a run. The runner records the resolved configuration, software and hardware provenance, per-round metrics and final summary under `results/` by default.
 
 ## Project layout
 
 ```text
-configs/          Experiment settings (YAML); every run is defined here
-  datasets/       One file per dataset
-  experiments/    One file per experiment, e0 to e9
-src/temporal_fl/  The Python package
-  data/           Dataset loading and client partitioning
-  models/         Model architectures
-  federation/     Client training and the server loop
-  attacks/        One file per attack
-  detector/       The proposed detector, one file per stage
-  defences/       The proposed defence and comparison baselines
-  metrics/        Utility, detection, stealth and cost metrics
-  analysis/       Results to tables and figures
-  theory/         Analytical results and numerical checks
-scripts/          Command-line entry points
-slurm/            Cluster job scripts
+configs/          Dataset, model and experiment settings
+src/temporal_fl/  Training, detector, baselines, benchmarks and metrics
+scripts/          Experiment, audit and analysis commands
+slurm/            Cluster submission scripts
 tests/            Automated tests
-docs/             Setup, cluster, experiment and reproducibility notes
-data/             Datasets (not committed)
-results/          Run outputs (not committed)
-logs/             Job logs (not committed)
+docs/             Setup, experiments and reproducibility guides
 ```
 
-## Documentation
-
-- [Setup](docs/SETUP.md)
-- [Running on a cluster](docs/CLUSTER.md)
-- [Experiments](docs/EXPERIMENTS.md)
-- [Reproducibility](docs/REPRODUCIBILITY.md)
+See the [documentation index](docs/README.md) for the full list of entry points. Git tracks the source, configurations, tests and documentation. Datasets, outputs, logs and machine-specific settings are stored locally.

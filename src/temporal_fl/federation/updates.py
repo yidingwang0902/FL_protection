@@ -19,6 +19,19 @@ def require_parameters_only(model: nn.Module) -> None:
         raise ConfigError(f"model has floating-point buffers, which are not aggregated: {buffers}")
 
 
+def coordinate_median(updates: torch.Tensor) -> torch.Tensor:
+    """True median of each coordinate; torch.median would return the lower of two middles."""
+    ordered = updates.sort(dim=0).values
+    count = len(updates)
+    if count % 2:
+        return ordered[count // 2]
+    return (ordered[count // 2 - 1] + ordered[count // 2]) / 2
+
+
+def pairwise_squared_distances(updates: torch.Tensor) -> torch.Tensor:
+    return torch.cdist(updates, updates, compute_mode="donot_use_mm_for_euclid_dist").square()
+
+
 def flatten_parameters(model: nn.Module) -> torch.Tensor:
     return torch.cat([parameter.detach().reshape(-1) for parameter in model.parameters()])
 

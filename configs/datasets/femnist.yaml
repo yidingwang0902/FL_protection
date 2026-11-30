@@ -1,10 +1,10 @@
 # FEMNIST settings. Data comes from LEAF's preprocessing: see src/temporal_fl/data/leaf.py.
-# mean and std are placeholders for LEAF's [0, 1] pixels. Recompute them from the data.
+# Fit both normalisation parameters on the supplied training split.
 dataset:
   name: femnist
   params:
-    mean: [0.5]
-    std: [0.5]
+    mean: train
+    std: train
 
 model:
   name: small_cnn

@@ -1,5 +1,7 @@
 # --- Private notes and credentials: never commit ---
 private/
+/temporal-fl-cluster/
+/*.zip
 CLAUDE.local.md
 .claude/settings.local.json
 .env

@@ -51,7 +51,7 @@ Each phase can produce useful diagnostic evidence. Completing a grid alone does 
 Settings marked "not calibrated" in a file's comments must be checked against its clean
 runs before its results are used.
 
-The [clean threshold calibration grid](../configs/preflight/threshold_calibration.yaml) is a separate 45-run preflight on full Fashion-MNIST. Its selector uses only completed clean runs to choose thresholds before held-out evaluation. The [cluster runbook](CLUSTER.md) covers where to submit it.
+The separate clean Fashion-MNIST sweep has 51 runs. Its selector uses clean data to freeze three detector thresholds. The primary confirmation compares FedAvg, protected temporal, peer-seeded temporal, robust z and residual CUSUM on five fresh shared seeds. Each seed includes zero attackers, fixed IPM counts of one, two and six, and the two other recorded attack profiles. Two paired studies test an honest data exchange at round 12 and a pause during rounds 13–22 with activity resuming at round 23. Together these add 210 cases beyond calibration and the 809 main-grid jobs. [Calibration settings](../configs/preflight/threshold_calibration.yaml) · [Submission commands](CLUSTER.md#calibrate-thresholds-before-comparing-detectors)
 
 ## Configuration rules
 
@@ -74,9 +74,11 @@ The [clean threshold calibration grid](../configs/preflight/threshold_calibratio
   the honest range in the same round, measured under FedAvg.
 - Backdoor: the share of triggered test images, outside the target class, labelled as
   the target; currently saved in per-round records rather than the standard summary.
-- Cost: mean seconds per round for client training and for aggregation, and peak GPU memory. The defence timer currently excludes server root-data training and `begin_round` work.
+- Cost includes client training, aggregation, and peak GPU allocation through evaluation. New runs also report `mean_total_defence_seconds`, which includes trusted-root training and per-round defence setup.
 
 Detection summaries also include attacker and honest flag rates over monitored client-rounds. Mean delay is conditional on detection; always inspect it together with TPR. Passing the norm, cosine and Krum range checks is an operational audit criterion, not proof of statistical indistinguishability.
+
+For calibrated comparisons, use the fraction of honest submissions flagged from round 6. TPR by 20 active rounds requires 20 observed active rounds. A run stopping before onset has no attacker TPR or ROC-AUC. Pause flags and flags after restart have separate denominators. The recovery table counts clients who reach 90% trust at least once during the pause, among those flagged immediately before it.
 
 ## Seeds and statistics
 
@@ -86,3 +88,5 @@ clients and honest training randomness. Defences are therefore compared seed by 
 tests.
 
 The standard accuracy table reports mean and standard deviation. The matched table shows each attack's accuracy change from its own clean run and the clean honest flag rate. Review missing twins and the distinction between detection and aggregation before interpreting the results. The statistical helpers provide separate confidence intervals.
+
+The FedAvg comparison reports the mean same-seed accuracy difference in percentage points and a 95% Student-t interval when at least two complete pairs are available. It lists missing FedAvg controls and divergent pairs separately. The detection table also shows how long an honest client can stay flagged, taking the longest consecutive streak per run from round 6 and then averaging across seeds.

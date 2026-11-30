@@ -17,7 +17,7 @@ import sys
 
 import yaml
 
-from temporal_fl.analysis.collect import load_runs, provenance_problems
+from temporal_fl.analysis.collect import load_run, provenance_problems, validate_run
 from temporal_fl.config import load_variants, run_identity, run_settings
 from temporal_fl.paths import results_dir
 
@@ -37,24 +37,27 @@ def main() -> None:
 
     folders = []
     if experiment_dir.is_dir():
-        folders = sorted(p for p in experiment_dir.iterdir() if p.is_dir())
+        folders = sorted(p for p in experiment_dir.iterdir() if p.is_dir()
+                         and (p.name.startswith("seed") or (p / "summary.json").is_file()))
     finished = {p.name for p in folders if (p / "summary.json").is_file()}
     failed = [p.name for p in folders if not (p / "summary.json").is_file()]
     missing = [f"variant {v} seed {s}" for key, (v, s) in expected.items() if key not in finished]
     unexpected = sorted(finished - set(expected))
 
     mismatched = []
+    runs = []
     for folder in folders:
-        if (folder / "config.yaml").is_file():
-            settings = yaml.safe_load((folder / "config.yaml").read_text(encoding="utf-8"))
-            if folder.name != f"seed{settings['seed']}-{run_identity(settings)}":
-                mismatched.append(folder.name)
-
-    runs = load_runs(experiment_dir) if experiment_dir.is_dir() else []
+        if folder.name in finished:
+            try:
+                run = load_run(folder)
+                validate_run(run)
+                runs.append(run)
+            except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as error:
+                mismatched.append(f"{folder.name}: {error}")
     diverged = [run["path"].name for run in runs if run["summary"]["status"] == "diverged"]
     problems = provenance_problems(runs)
 
-    print(f"{name}: {len(expected)} expected, {len(finished)} finished")
+    print(f"{name}: {len(expected)} expected, {len(runs)} finished")
     for title, items in (
         ("missing", missing),
         ("failed", failed),

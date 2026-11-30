@@ -80,6 +80,33 @@ def test_clean_run_computes_fpr_over_all_clients():
     assert summary["roc_auc"] is None
 
 
+def test_early_divergence_preserves_observed_honest_flags():
+    records = [{**_round(1, [1], [1.0, 2.0]), "diverged": True}]
+    summary = detection_summary(records, malicious=[0], onset=7)
+    assert summary["honest_flag_rate"] == 1
+    assert all(summary[key] is None for key in ("tpr", "roc_auc", "mean_delay", "attacker_flag_rate",
+                                               "tpr_first_20_active_rounds", "honest_flag_rate_from_round_6"))
+
+
+def test_pause_is_scored_separately_from_active_exposure():
+    records = [
+        {**_round(i, [0] if i in (5, 6) else [], [0.0, 1.0]), "attack_active": i not in (5, 6)}
+        for i in range(1, 24)
+    ]
+    summary = detection_summary(records, malicious=[0], onset=2)
+    assert summary["tpr"] == summary["tpr_first_20_active_rounds"] == summary["attacker_flag_rate"] == 0
+    assert summary["pause"]["flag_rate"] == 1
+    assert summary["pause"]["flagged_entering"] == 0
+    assert summary["pause"]["restart_flag_rate"] == 0
+
+
+def test_honest_flag_streak_requires_consecutive_scored_rounds():
+    records = [_round(i, [0], [1.0, 0.0]) for i in (4, 5, 6, 7, 9)]
+    summary = detection_summary(records, [], None)
+    assert summary["honest_flag_rate_from_round_6"] == 0.5
+    assert summary["longest_honest_flag_streak_from_round_6"] == 2
+
+
 def test_aggregator_gives_no_detection_summary():
     assert detection_summary([{"round": 1}], malicious=[0], onset=1) is None
 

@@ -1,6 +1,6 @@
 # Naturally non-IID FEMNIST, one writer per client, 100 clients.
 # Needs LEAF's preprocessed data: see src/temporal_fl/data/leaf.py. Rounds and lr are
-# not calibrated, and configs/datasets/femnist.yaml still has placeholder mean and std.
+# not calibrated. Normalisation is fitted on the training split.
 name: e9_scale_femnist_randomized
 scenario_file: scenarios/recorded_attacks.yaml
 include:

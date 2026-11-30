@@ -85,9 +85,13 @@ def test_finished_run_from_this_commit_is_skipped(write_config, results, monkeyp
     provenance["git"] = state
     (run_dir / "provenance.json").write_text(json.dumps(provenance), encoding="utf-8")
     monkeypatch.setattr(runner, "git_state", lambda: state)
-    (run_dir / "metrics.jsonl").write_text("kept", encoding="utf-8")
+    original = _metrics(run_dir)
     assert run_experiment(path, 0) == run_dir
-    assert _metrics(run_dir) == "kept"
+    assert _metrics(run_dir) == original
+    (run_dir / "metrics.jsonl").write_text("damaged", encoding="utf-8")
+    with pytest.raises(FinishedRunError, match="damaged"):
+        run_experiment(path, 0)
+    assert _metrics(run_dir) == "damaged"
 
 
 @pytest.mark.parametrize(

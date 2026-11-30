@@ -7,6 +7,9 @@ from collections import defaultdict
 from statistics import mean, stdev
 from typing import Any
 
+from temporal_fl.analysis.collect import load_records
+from temporal_fl.analysis.statistics import mean_interval
+
 
 def attack_label(config: dict[str, Any]) -> str:
     attack = config["attack"]
@@ -19,6 +22,8 @@ def attack_label(config: dict[str, Any]) -> str:
     pause = config.get("attack_pause")
     if pause:
         label += f", paused in rounds {pause['start_round']}–{pause['end_round'] - 1}"
+    if shift := config.get("benign_shift"):
+        label += f", honest shift at round {shift['round']} on clients {shift['clients']} ({shift['fraction']:.0%})"
     return label
 
 
@@ -75,7 +80,7 @@ def paired_accuracy_table(runs: list[dict[str, Any]]) -> str:
     if not attacked:
         return "No attacked runs."
     lines = [
-        "| Seed | Attack | Defence | Clean accuracy | Attacked accuracy | Change (points) | Clean honest submissions flagged |",
+        "| Seed | Attack | Defence | Clean accuracy | Attacked accuracy | Change (points) | Clean honest flags from round 6 |",
         "| ---: | --- | --- | ---: | ---: | ---: | ---: |",
     ]
     for run in sorted(attacked, key=lambda run: run["config"]["seed"]):
@@ -90,7 +95,7 @@ def paired_accuracy_table(runs: list[dict[str, Any]]) -> str:
             before_text = f"{before:.2%}" if before is not None else control_result["status"]
             if before is not None and after is not None:
                 delta = f"{100 * (after - before):+.2f}"
-            rate = (control_result["detection"] or {}).get("honest_flag_rate")
+            rate = (control_result["detection"] or {}).get("honest_flag_rate_from_round_6")
             if rate is not None:
                 false_flags = f"{rate:.1%}"
         lines.append(
@@ -98,6 +103,48 @@ def paired_accuracy_table(runs: list[dict[str, Any]]) -> str:
             f"{before_text} | {after_text} | {delta} | {false_flags} |"
         )
     return "\n".join(lines)
+
+
+def fedavg_comparison_table(runs: list[dict[str, Any]]) -> str:
+    """Pair final accuracy with FedAvg on the same seed and all other settings."""
+    def key(config, omit):
+        return json.dumps({k: v for k, v in config.items() if k != omit}, sort_keys=True)
+
+    references = {key(r["config"], "defence"): r["summary"] for r in runs
+                  if r["config"]["defence"]["name"] == "fedavg"}
+    if not references:
+        return ""
+    groups = defaultdict(list)
+    for run in runs:
+        if run["config"]["defence"]["name"] != "fedavg":
+            groups[key(run["config"], "seed")].append(run)
+    lines = [
+        "| Condition | Defence | Complete pairs | Missing FedAvg | Diverged pairs | Accuracy change vs FedAvg (points) | 95% interval |",
+        "| --- | --- | ---: | ---: | ---: | ---: | --- |",
+    ]
+    for _, group in sorted(groups.items()):
+        config = group[0]["config"]
+        differences = []
+        missing = diverged = 0
+        for run in group:
+            control = references.get(key(run["config"], "defence"))
+            if control is None:
+                missing += 1
+                continue
+            accuracy, baseline = run["summary"]["final_test_accuracy"], control["final_test_accuracy"]
+            if accuracy is None or baseline is None:
+                diverged += 1
+                continue
+            differences.append(100 * (accuracy - baseline))
+        delta = interval_text = "—"
+        if differences:
+            interval = mean_interval(differences, 0.95)
+            delta = f"{interval.mean:+.2f}"
+            if interval.count >= 2:
+                interval_text = f"[{interval.low:+.2f}, {interval.high:+.2f}]"
+        lines.append(f"| {attack_label(config)} | {defence_label(config)} | {len(differences)} | {missing} "
+                     f"| {diverged} | {delta} | {interval_text} |")
+    return "\n".join(lines) if groups else ""
 
 
 def stealth_table(runs: list[dict[str, Any]]) -> str:
@@ -149,10 +196,12 @@ def detection_table(runs: list[dict[str, Any]]) -> str:
             rows[key].append(run["summary"]["detection"])
     lines = [
         "| Attack | Defence | TPR | FPR | Delay | ROC-AUC | Attacker flag rate "
-        "| Honest flag rate |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Honest flag rate (all rounds) | TPR by 20 active rounds | Honest flag rate from round 6 "
+        "| Mean longest honest flag streak from round 6 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
-    keys = ("tpr", "fpr", "mean_delay", "roc_auc", "attacker_flag_rate", "honest_flag_rate")
+    keys = ("tpr", "fpr", "mean_delay", "roc_auc", "attacker_flag_rate", "honest_flag_rate",
+            "tpr_first_20_active_rounds", "honest_flag_rate_from_round_6", "longest_honest_flag_streak_from_round_6")
     for (attack, defence), results in sorted(rows.items()):
         cells = [_mean_of(results, key) for key in keys]
         lines.append(f"| {attack} | {defence} | " + " | ".join(cells) + " |")
@@ -173,3 +222,43 @@ def _format_accuracy(values: list[float] | None) -> str:
 def _mean_of(results: list[dict[str, Any]], key: str) -> str:
     known = [result.get(key) for result in results if result.get(key) is not None]
     return f"{mean(known):.2f}" if known else "-"
+
+
+def intervention_table(runs: list[dict[str, Any]]) -> str:
+    """Pair each intervention with its exact unchanged or continuous control."""
+    by_settings = {json.dumps(r["config"], sort_keys=True): r for r in runs}
+    lines = [
+        "| Seed | Defence | Intervention | Flag rate in window | Matched control | Regained 90% trust / flagged entering pause | Flags after restart |",
+        "| --- | --- | --- | ---: | ---: | ---: | ---: |",
+    ]
+
+    def rate(row, ids, start, end):
+        window = [r for r in load_records(row) if start <= r["round"] <= end and "flagged" in r]
+        if len(window) != end - start + 1:
+            return f"Incomplete ({len(window)}/{end - start + 1} rounds)"
+        flags = [r["flagged"][i] for r in window for i in ids]
+        return f"{mean(flags):.2%}" if flags else "—"
+
+    for run in runs:
+        cfg = run["config"]
+        shift, pause = cfg.get("benign_shift"), cfg.get("attack_pause")
+        if not (shift or pause):
+            continue
+        control_cfg = dict(cfg)
+        control_cfg.pop("benign_shift" if shift else "attack_pause")
+        control = by_settings.get(json.dumps(control_cfg, sort_keys=True))
+        recovered = restart = "—"
+        if shift:
+            label, ids = "Honest data exchange", shift["clients"]
+            start, end = shift["round"], cfg["federation"]["rounds"]
+        else:
+            label, ids = "Attack pause", run["summary"]["malicious_clients"]
+            start, end = pause["start_round"], pause["end_round"] - 1
+            detail = (run["summary"]["detection"] or {}).get("pause", {})
+            if detail.get("flagged_entering") and detail["regained_90pct_trust"] is not None:
+                recovered = f"{detail['regained_90pct_trust']}/{detail['flagged_entering']}"
+            restart = rate(run, ids, end + 1, cfg["federation"]["rounds"])
+        comparison = rate(control, ids, start, end) if control else "Missing control"
+        lines.append(f"| {cfg['seed']} | {defence_label(cfg)} | {label} | {rate(run, ids, start, end)} "
+                     f"| {comparison} | {recovered} | {restart} |")
+    return "\n".join(lines) if len(lines) > 2 else ""

@@ -11,4 +11,4 @@ set -eo pipefail
 cd "$SLURM_SUBMIT_DIR"
 source slurm/env.sh
 
-python scripts/run_experiment.py --config "$1" --seed "$2" --variant "${3:-0}"
+python scripts/run_experiment.py --require-gpu --config "$1" --seed "$2" --variant "${3:-0}"

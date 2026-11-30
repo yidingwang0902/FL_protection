@@ -31,6 +31,15 @@ python scripts/download_data.py fashion_mnist cifar10
 
 Jobs never download data. FEMNIST requires separate LEAF preparation; see `src/temporal_fl/data/leaf.py`. Prefer absolute paths for `DATA_DIR`, `RESULTS_DIR` and `VENV_DIR` in the cluster's `.env`.
 
+On an allocated GPU node, load the job environment and check the actual input files. Save the output with the job logs. The FEMNIST check fits normalisation on the training split and counts writers with at least 64 training examples. E9 needs 100 eligible writers. Evaluation includes all supplied test writers.
+
+```bash
+source slurm/env.sh
+python scripts/verify_environment.py --require-gpu --require-flame --dataset fashion_mnist
+python scripts/verify_environment.py --dataset cifar10
+python scripts/verify_environment.py --dataset femnist
+```
+
 ## 3. Submit a smoke test
 
 ```bash
@@ -51,11 +60,14 @@ The listing columns are array task, variant, seed, attack and defence. Inspect t
 
 Check that the pilot has all four run artifacts listed in [Reproducibility](REPRODUCIBILITY.md), then inspect its accuracy curve and log.
 
-Before submitting the full CIFAR-10 scale grid, run the six-round GPU memory preflight for residual CUSUM and the protected temporal detector. This reaches the residual CUSUM calibration SVD at the full model and client count.
+Before the CIFAR-10 scale grid, measure the two memory-heavy methods separately on the intended GPU. Variant 1 uses the protected temporal detector. Variant 0 keeps five rounds of client updates, fits the residual CUSUM reference at round five and uses it at round six. The blockwise calculation still holds the original updates and the selected principal directions. A single matrix of 100 ResNet-18 updates occupies about 4.16 GiB.
 
 ```bash
-bash slurm/submit_grid.sh configs/preflight/e9_gpu_memory.yaml 1
+bash slurm/submit.sh slurm/run_single.sh configs/preflight/e9_gpu_memory.yaml 62581 1
+bash slurm/submit.sh slurm/run_single.sh configs/preflight/e9_gpu_memory.yaml 62581 0
 ```
+
+Check six complete rounds, elapsed time and peak PyTorch device allocation for each case. Record host memory and exit state from `sacct -j JOB_ID --format=JobID,State,ExitCode,Elapsed,MaxRSS,AllocTRES`. Use the measured headroom before scheduling that method's 200-round jobs.
 
 ## 5. Submit a job array
 
@@ -79,24 +91,25 @@ A completed run is not forced to rerun by this command. Use a separate `RESULTS_
 
 ### Calibrate thresholds before comparing detectors
 
-The full Fashion-MNIST calibration uses 45 clean runs. Submit them after the real-data smoke test succeeds.
+The full Fashion-MNIST calibration uses 51 clean runs across three seeds. The protected temporal and robust-z detectors each have five candidate thresholds. Residual CUSUM has seven. Submit them after the real-data smoke test succeeds.
 
 ```bash
 bash slurm/submit_grid.sh configs/preflight/threshold_calibration.yaml 4
 ```
 
-Once all calibration runs finish, select the threshold closest to a 5% honest-submission flag rate for each detector from round 6 onward. Generate and preview the held-out grid with disjoint seeds before submitting it.
+Score rounds 6–100. For each detector, select the threshold whose mean clean flag rate across seeds is closest to 5%. If rates are equally close, prefer the rate at or below target, then the higher threshold. The confirmation generator requires the observed candidate means to span 5% for each method. If any miss, inspect the calibration report and extend that method's clean sweep before opening evaluation results.
 
 ```bash
 source slurm/env.sh
+python scripts/analysis/audit_results.py --config configs/preflight/threshold_calibration.yaml
 python scripts/analysis/calibrate_thresholds.py --config configs/preflight/threshold_calibration.yaml \
-  --target 0.05 --from-round 6 --count-study "$RESULTS_DIR/calibrated_count.yaml" \
-  --held-out-seeds 2401 2402 2403
-python scripts/generate_grid.py --config "$RESULTS_DIR/calibrated_count.yaml"
-bash slurm/submit_grid.sh "$RESULTS_DIR/calibrated_count.yaml" 4
+  --target 0.05 --from-round 6 --study-dir "$RESULTS_DIR/confirmation" \
+  --held-out-seeds 36101 36102 36103 36104 36105
+python scripts/generate_grid.py --config "$RESULTS_DIR/confirmation/primary.yaml"
+bash slurm/submit_grid.sh "$RESULTS_DIR/confirmation/primary.yaml" 4
 ```
 
-Keep `calibration.json` and the generated YAML with the batch. Use the clean runs in the held-out grid to report the observed flag rates alongside detection. Calibrate again before applying the same comparison to a different dataset or training schedule.
+The primary array has 150 cases. Each of five methods sees the same six conditions on each of five seeds. The separate `honest_shift.yaml` and `recovery.yaml` files each add 30 cases. Submit them with the same grid command, substituting their filenames. The recovery control is continuous activity. The honest-shift control keeps the original client data. The temporal variants share the protected detector's chosen threshold so their actual clean flag rates may differ. Archive the generated YAML and its calibration report. Repeat calibration for a different dataset or training horizon.
 
 ## 6. Audit, export and retrieve
 

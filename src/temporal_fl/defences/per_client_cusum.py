@@ -23,6 +23,8 @@ Deviations:
   introduction says detected clients are excluded. Here flagged clients are excluded
   from the aggregate from the round they are flagged, and stay excluded.
 - Phase I updates are kept on the device, so memory grows with model size.
+- Exact ties receive the midpoint of their shared rank interval. Untied observations
+  retain the randomized within-rank normal score.
 """
 
 from __future__ import annotations
@@ -34,6 +36,8 @@ from temporal_fl.registry import DEFENCES, ConfigError
 from temporal_fl.seeding import derive_seed
 
 STATISTICS = ("residual", "norm")
+# Bound each double-precision sample-by-feature block to 32 MiB.
+_BLOCK_BYTES = 32 * 1024**2
 
 
 @DEFENCES.register("per_client_cusum")
@@ -76,7 +80,7 @@ class PerClientCusum(Defence):
             if self.statistic == "residual":
                 self.calibration.append(updates.clone())
             if round_index == self.calibration_rounds and self.statistic == "residual":
-                self.basis = self._principal_basis(torch.cat(self.calibration))
+                self.basis = self._principal_basis()
                 self.calibration = []
             return DefenceOutput(
                 update=updates.mean(dim=0),
@@ -87,9 +91,12 @@ class PerClientCusum(Defence):
 
         statistic = self._statistic(updates)
         count = len(statistic)
-        ranks = statistic.argsort().argsort().float() + 1
+        ordered = statistic.sort().values
+        low = torch.searchsorted(ordered, statistic)
+        high = torch.searchsorted(ordered, statistic, right=True)
         uniform = torch.rand(count, generator=self.generator).to(updates.device)
-        z = self.normal.icdf(((ranks - uniform) / count).clamp(1e-6, 1 - 1e-6))
+        position = torch.where(high - low > 1, (low + high) * 0.5, high - uniform)
+        z = self.normal.icdf((position / count).clamp(1e-6, 1 - 1e-6))
         self.scores = (self.scores + z - self.reference).clamp(min=0.0)
         self.flagged |= self.scores > self.threshold
         return DefenceOutput(
@@ -99,18 +106,56 @@ class PerClientCusum(Defence):
             flagged=self.flagged.clone(),
         )
 
-    def _principal_basis(self, stacked: torch.Tensor) -> torch.Tensor:
-        """Principal directions of the Phase I updates, as columns of shape (dim, q)."""
-        centred = stacked - stacked.mean(dim=0)
-        _, values, directions = torch.linalg.svd(centred, full_matrices=False)
-        # On the CPU: cumsum has no deterministic CUDA kernel, and these are few values.
-        energy = values.square().cpu()
-        share = energy.cumsum(dim=0) / energy.sum().clamp(min=1e-12)
-        q = int((share < self.variance_share).sum().item()) + 1
-        return directions[:q].T
+    def _principal_basis(self) -> torch.Tensor:
+        """Recover feature-space PCA from a sample Gram matrix for wide models."""
+        first = self.calibration[0]
+        clients, dim = first.shape
+        samples = clients * len(self.calibration)
+        if dim < samples:
+            centred = torch.cat(self.calibration)
+            centred.sub_(centred.mean(dim=0))
+            _, values, directions = torch.linalg.svd(centred, full_matrices=False)
+            q = self._components(values.double().square().cpu())
+            return directions[:q].T.contiguous()
+
+        width = max(1, _BLOCK_BYTES // (8 * samples))
+
+        def blocks():
+            for start in range(0, dim, width):
+                columns = slice(start, start + width)
+                block = torch.cat([part[:, columns] for part in self.calibration]).double()
+                block.sub_(block.mean(dim=0))
+                yield columns, block
+
+        gram = torch.zeros((samples, samples), dtype=torch.float64, device=first.device)
+        for _, block in blocks():
+            gram.addmm_(block, block.T)
+        values, vectors = torch.linalg.eigh(gram.cpu())
+        energy = values.flip(0).clamp_min(0)
+        # Roundoff in the Gram matrix can create spurious null-space eigenvalues.
+        energy[energy <= energy[0] * samples * torch.finfo(energy.dtype).eps] = 0
+        q = self._components(energy)
+        basis = first.new_empty((dim, q))
+        if q:
+            scaled = (vectors[:, -q:].flip(1) / energy[:q].sqrt()).to(first.device)
+            for columns, block in blocks():
+                basis[columns] = block.T @ scaled
+        return basis
+
+    def _components(self, energy: torch.Tensor) -> int:
+        cumulative = energy.cumsum(dim=0)
+        if cumulative[-1] == 0:
+            return 0
+        return int(torch.searchsorted(cumulative, cumulative[-1] * self.variance_share)) + 1
 
     def _statistic(self, updates: torch.Tensor) -> torch.Tensor:
         if self.statistic == "norm":
             return updates.norm(dim=1)
-        projected = (updates @ self.basis) @ self.basis.T
-        return (updates - projected).norm(dim=1)
+        coordinates = updates @ self.basis
+        width = max(1, _BLOCK_BYTES // (updates.element_size() * len(updates)))
+        squared_norm = updates.new_zeros(len(updates))
+        for start in range(0, updates.shape[1], width):
+            columns = slice(start, start + width)
+            residual = updates[:, columns] - coordinates @ self.basis[columns].T
+            squared_norm += residual.square().sum(dim=1)
+        return squared_norm.sqrt()

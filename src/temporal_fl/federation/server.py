@@ -63,13 +63,14 @@ def run_rounds(
                 train_loss += loss / num_clients
         record["train_loss"] = train_loss
 
-        root_update = None
-        if root is not None:
-            torch.manual_seed(derive_seed(seed, "root", round_index))
-            root_update = local_update(
-                model, global_params, data.train_x[root], data.train_y[root], root_training
-            )[0]
-        defence.begin_round(round_index, global_params, root_update)
+        with timed(record, "defence_setup_seconds", device):
+            root_update = None
+            if root is not None:
+                torch.manual_seed(derive_seed(seed, "root", round_index))
+                root_update = local_update(
+                    model, global_params, data.train_x[root], data.train_y[root], root_training
+                )[0]
+            defence.begin_round(round_index, global_params, root_update)
 
         attack_active = bool(malicious) and round_index >= config.attack.start_round
         if pause:
@@ -95,9 +96,8 @@ def run_rounds(
             record["scores"] = output.scores.tolist()
         if output.flagged is not None:
             record["flagged"] = output.flagged.tolist()
-        record["peak_memory_mb"] = peak_memory_mb(device)
-
         if not torch.isfinite(output.update).all():
+            record["peak_memory_mb"] = peak_memory_mb(device)
             yield {**record, "diverged": True}
             return
 
@@ -105,6 +105,7 @@ def run_rounds(
         if round_index % config.evaluation.every_rounds == 0 or round_index == federation.rounds:
             record.update(_evaluate(model, global_params, data, config.evaluation.batch_size))
             record.update(attack.evaluate(model, data, config.evaluation.batch_size))
+        record["peak_memory_mb"] = peak_memory_mb(device)
         yield record
 
 

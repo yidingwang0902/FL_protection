@@ -6,6 +6,7 @@ without downloading anything. Loaders never download: use scripts/download_data.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,6 +25,7 @@ class DatasetBundle:
     test_y: torch.Tensor
     num_classes: int
     train_groups: torch.Tensor | None = None  # writer of each training sample, if known
+    metadata: dict | None = None
 
     @property
     def input_shape(self) -> tuple[int, ...]:
@@ -37,6 +39,7 @@ class DatasetBundle:
             self.test_y.to(device),
             self.num_classes,
             self.train_groups,
+            self.metadata,
         )
 
 
@@ -80,12 +83,18 @@ def _load_torchvision(
 ) -> DatasetBundle:
     train = dataset_class(str(root), train=True, download=False)
     test = dataset_class(str(root), train=False, download=False)
+    metadata = {}
+    for name, split in (("train", train), ("test", test)):
+        digest = hashlib.sha256(np.ascontiguousarray(split.data))
+        digest.update(np.asarray(split.targets, dtype="<i8"))
+        metadata[name] = {"examples": len(split.targets), "sha256": digest.hexdigest()}
     return DatasetBundle(
         _images(train.data, mean, std),
         torch.as_tensor(train.targets, dtype=torch.long),
         _images(test.data, mean, std),
         torch.as_tensor(test.targets, dtype=torch.long),
         len(train.classes),
+        metadata=metadata,
     )
 
 

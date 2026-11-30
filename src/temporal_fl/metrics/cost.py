@@ -14,7 +14,7 @@ from typing import Any, Iterator
 import torch
 
 # Record fields that measure the machine, not the run: they differ between identical runs.
-COST_KEYS = ("train_seconds", "defence_seconds", "peak_memory_mb")
+COST_KEYS = ("train_seconds", "defence_seconds", "defence_setup_seconds", "peak_memory_mb")
 
 
 @contextmanager
@@ -39,11 +39,16 @@ def cost_summary(records: list[dict[str, Any]]) -> dict[str, float] | None:
     timed_records = [record for record in records if "defence_seconds" in record]
     if not timed_records:
         return None
-    return {
+    summary = {
         "mean_train_seconds": mean(record["train_seconds"] for record in timed_records),
         "mean_defence_seconds": mean(record["defence_seconds"] for record in timed_records),
         "peak_memory_mb": max(record["peak_memory_mb"] for record in timed_records),
     }
+    if all("defence_setup_seconds" in record for record in timed_records):
+        summary["mean_total_defence_seconds"] = mean(
+            record["defence_setup_seconds"] + record["defence_seconds"] for record in timed_records
+        )
+    return summary
 
 
 def _synchronise(device: torch.device) -> None:

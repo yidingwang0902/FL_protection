@@ -17,7 +17,7 @@ import torch
 
 from temporal_fl.paths import REPO_ROOT
 
-_PACKAGES = ("torch", "torchvision", "numpy", "scipy", "pandas", "pyyaml", "matplotlib")
+_PACKAGES = ("torch", "torchvision", "numpy", "scipy", "pandas", "pyyaml", "matplotlib", "scikit-learn")
 
 
 def collect_provenance(device: torch.device) -> dict[str, Any]:

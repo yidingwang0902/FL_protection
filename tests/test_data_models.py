@@ -62,6 +62,22 @@ def test_femnist_loader_explains_missing_data(tmp_path):
         load_femnist(tmp_path, mean=[0.0], std=[1.0])
 
 
+def test_femnist_fits_training_only_and_checks_manifest(tmp_path):
+    train = tmp_path / "femnist" / "train"
+    _write_leaf(train, {"a": [0, 10]})
+    _write_leaf(tmp_path / "femnist" / "test", {"b": [0, 0]})
+    data = load_femnist(tmp_path, mean="train", std="train")
+    assert data.metadata["mean"] == data.metadata["std"] == [0.5]
+    assert torch.all(data.test_x == -1)
+    assert data.metadata["train"]["files_sha256"] != data.metadata["test"]["files_sha256"]
+    path = train / "part.json"
+    manifest = json.loads(path.read_text())
+    manifest["num_samples"] = [1]
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ConfigError, match="counts"):
+        load_femnist(tmp_path, mean="train", std="train")
+
+
 def test_resnet18_has_no_buffers_and_classifies(device):
     model = MODELS.build("resnet18", {"norm_groups": 32}, (3, 32, 32), 10).to(device)
     require_parameters_only(model)

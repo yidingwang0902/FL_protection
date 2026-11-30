@@ -130,6 +130,38 @@ def test_fedrr_norm_benchmark_needs_no_subspace(device):
     assert output.flagged[4]
 
 
+@pytest.mark.parametrize("statistic", ["residual", "norm"])
+def test_fedrr_tied_clients_receive_equal_scores(device, statistic):
+    defence = _build("per_client_cusum", {**FEDRR, "statistic": statistic}, 20, 64, device)
+    updates = torch.ones(20, 64, device=device)
+    for index in range(1, 31):
+        output = defence.aggregate(updates, index)
+        assert not output.flagged.any()
+    updates[[0, 19]] *= 2
+    for index in range(31, 40):
+        output = defence.aggregate(updates, index)
+        assert output.scores[0] == output.scores[19]
+    assert output.flagged[0] and not output.flagged[1:19].any()
+
+
+def test_blocked_fedrr_residuals_match_dense_reference(device, monkeypatch):
+    monkeypatch.setattr("temporal_fl.defences.per_client_cusum._BLOCK_BYTES", 1024)
+    defence = _build("per_client_cusum", FEDRR, 10, 40, device)
+    observations = [_subspace_updates(device, i)[0] for i in range(1, 4)]
+    for index, batch in enumerate(observations, 1):
+        defence.aggregate(batch, index)
+    matrix = torch.cat(observations).cpu().double()
+    _, values, directions = torch.linalg.svd(matrix - matrix.mean(0), full_matrices=False)
+    energy = values.square().cumsum(0)
+    q = int(torch.searchsorted(energy, 0.99 * energy[-1])) + 1
+    probe = _noise(device, 111, clients=10, dim=40)
+    reference = probe.cpu().double()
+    residuals = reference - (reference @ directions[:q].T) @ directions[:q]
+    assert defence.basis.shape == (40, q)
+    torch.testing.assert_close(defence._statistic(probe).cpu().double(), residuals.norm(dim=1),
+                               atol=1e-5, rtol=1e-5)
+
+
 def test_foolsgold_zeroes_identical_sybils_and_keeps_diverse_clients(device):
     defence = _build("foolsgold", {"kappa": 1.0}, 8, 50, device)
     for round_index in range(1, 4):

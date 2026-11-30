@@ -6,7 +6,7 @@ import argparse
 import json
 
 from temporal_fl.config import load_variants
-from temporal_fl.runner import run_experiment
+from temporal_fl.runner import resolve_device, run_experiment
 
 
 def main() -> None:
@@ -15,7 +15,13 @@ def main() -> None:
     parser.add_argument("--seed", type=int, help="one of the config's seeds")
     parser.add_argument("--variant", type=int, default=0, help="grid variant, from 0")
     parser.add_argument("--all", action="store_true", help="run every variant and seed in turn")
+    parser.add_argument("--require-gpu", action="store_true", help="require a CUDA execution device for the selected runs")
     args = parser.parse_args()
+    if args.require_gpu:
+        configs = load_variants(args.config)
+        selected = configs if args.all else [configs[args.variant]]
+        if any(resolve_device(c.runtime.device).type != "cuda" for c in selected):
+            parser.error("this job requires CUDA")
 
     if args.all:
         variants = load_variants(args.config)

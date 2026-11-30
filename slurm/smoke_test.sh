@@ -15,6 +15,6 @@ python scripts/verify_environment.py --require-gpu
 
 # A separate folder per job, so repeated smoke tests stay independent.
 export RESULTS_DIR="results/smoke-$SLURM_JOB_ID"
-python scripts/run_experiment.py --config configs/experiments/e0_smoke.yaml --all
+python scripts/run_experiment.py --require-gpu --config configs/experiments/e0_smoke.yaml --all
 
 echo "SMOKE TEST PASSED"

@@ -151,6 +151,20 @@ def test_evidence_clears_after_the_attacker_stops(device):
     assert result.trust[1:].eq(1).all()
 
 
+def test_peer_seeded_candidate_on_the_three_reference_fixtures(device):
+    quiet = _run(device, drift=0.0, seed_from_peers=True)
+    assert not any(result.flagged.any() for result in quiet)
+    persistent = _run(device, drift=0.3, seed_from_peers=True)[-1]
+    assert persistent.flagged[ATTACKER] and persistent.trust[ATTACKER] == 0
+    assert not persistent.flagged[1:].any()
+    detector = TemporalDetector(**{**SETTINGS, "seed_from_peers": True})
+    detector.setup(NUM_CLIENTS, DIM, device)
+    for round_index in range(1, 21):
+        drift = 0.3 if 7 <= round_index <= 10 else 0.0
+        result = detector.step(_updates(round_index, device, drift), round_index)
+    assert result.trust[1:].eq(1).all()
+
+
 @pytest.mark.parametrize(
     "switch",
     [

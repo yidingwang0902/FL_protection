@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import tempfile
 from collections import defaultdict
+from fractions import Fraction
 from pathlib import Path
 from statistics import mean
 
 import yaml
 
-from temporal_fl.analysis.collect import load_records, load_runs, provenance_problems
+from temporal_fl.analysis.collect import load_records, load_runs, provenance_problems, validate_run
 from temporal_fl.config import load_variants, run_identity, run_settings
-from temporal_fl.paths import results_dir
+from temporal_fl.paths import CONFIG_DIR, results_dir
 
 
 def calibration_report(path: Path, target: float, first_round: int) -> dict:
@@ -61,6 +63,7 @@ def calibration_report(path: Path, target: float, first_round: int) -> dict:
 
     rates = defaultdict(dict)
     for run in saved.values():
+        validate_run(run)
         summary = run["summary"]
         if summary["status"] != "completed" or summary["rounds_completed"] != variants[0].federation.rounds:
             raise ValueError(f"incomplete calibration result in {run['path']}")
@@ -73,13 +76,24 @@ def calibration_report(path: Path, target: float, first_round: int) -> dict:
             raise ValueError(f"missing client flags in {run['path']}")
         defence = config["defence"]
         key = defence["name"], defence["params"]["threshold"]
-        rates[key][config["seed"]] = sum(sum(record["flagged"]) for record in scored) / (clients * len(scored))
+        flags = sum(sum(record["flagged"]) for record in scored)
+        rates[key][config["seed"]] = Fraction(flags, clients * len(scored))
 
     choices = defaultdict(list)
+    exact_means = {}
     for (method, threshold), by_seed in sorted(rates.items()):
-        choices[method].append({"threshold": threshold, "by_seed": by_seed, "mean_rate": mean(by_seed.values())})
+        rate = mean(by_seed.values())
+        exact_means[method, threshold] = rate
+        choices[method].append({"threshold": threshold, "by_seed": {s: float(v) for s, v in by_seed.items()},
+                                "mean_rate": float(rate)})
+    target_fraction = Fraction(str(target))
+
+    def preference(method, row):
+        rate = exact_means[method, row["threshold"]]
+        return abs(rate - target_fraction), rate > target_fraction, -row["threshold"]
+
     selected = {
-        name: min(group, key=lambda row: (abs(row["mean_rate"]-target), row["mean_rate"] > target, -row["threshold"]))
+        name: min(group, key=lambda row: preference(name, row))
         for name, group in choices.items()
     }
     defences = [
@@ -90,6 +104,15 @@ def calibration_report(path: Path, target: float, first_round: int) -> dict:
         "experiment": variants[0].name, "clean_seeds": sorted(seeds), "from_round": first_round,
         "target_rate": target, "settings": context, "candidates": dict(choices), "selected": selected,
         "selected_defences": defences,
+        "calibration_runs": {
+            key: {"folder": run["path"].name, "git": run["provenance"]["git"],
+                  "dataset": run["provenance"].get("dataset")}
+            for key, run in sorted(saved.items())
+        },
+        "brackets_target": {
+            method: min(r["mean_rate"] for r in group) <= target <= max(r["mean_rate"] for r in group)
+            for method, group in choices.items()
+        },
         "provenance_warnings": provenance_problems(list(saved.values())),
     }
 
@@ -111,18 +134,70 @@ def held_out_count_config(report: dict, seeds: list[int]) -> dict:
     }
 
 
+def write_confirmation_studies(directory: Path, report: dict, seeds: list[int]) -> None:
+    """Publish a matched primary study and two independently runnable temporal ablations."""
+    count = held_out_count_config(report, seeds)
+    missed = [name for name, bracket in report["brackets_target"].items() if not bracket]
+    if missed:
+        raise ValueError(f"extend the clean threshold sweep before confirmation for {', '.join(missed)}")
+    settings = {**report["settings"], "seeds": seeds}
+    bank = yaml.safe_load((CONFIG_DIR / "scenarios/recorded_attacks.yaml").read_text(encoding="utf-8"))
+    if settings["federation"]["num_clients"] != bank["reference_clients"]:
+        raise ValueError("the recorded confirmation scenarios require their reference client count")
+    protected = next((d for d in report["selected_defences"] if d["name"] == "temporal"), None)
+    if protected is None or not protected["params"].get("protect_baseline") or protected["params"].get("seed_from_peers"):
+        raise ValueError("confirmation requires a calibrated protected temporal reference")
+    pause_off = {"name": "temporal", "params": {**protected["params"], "protect_baseline": False}}
+    peer = {"name": "temporal", "params": {**protected["params"], "seed_from_peers": True}}
+    rules = [protected, pause_off, peer]
+    attacks = count["grid"]["attack"]
+    for draw in bank["scenarios"]:
+        if draw["attack"] not in attacks:
+            attacks.append(draw["attack"])
+    count["grid"]["defence"].append(peer)
+    configs = {
+        "primary": count,
+        "honest_shift": {**settings, "grid": {"defence": rules, "benign_shift": [
+            None, {"round": 12, "clients": [0, 1], "fraction": 0.5}]}},
+        "recovery": {**settings, "attack": {"name": "linear_ramp", "num_malicious": 4,
+            "start_round": 6, "params": {"ramp": 0.5, "honest_weight": 0.5}},
+            "grid": {"defence": rules, "attack_pause": [None, {"start_round": 13, "end_round": 23}]}},
+    }
+    if directory.exists():
+        raise FileExistsError(f"choose a fresh confirmation directory: {directory}")
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=directory.parent) as tmp:
+        staged = Path(tmp) / "studies"
+        staged.mkdir()
+        for label, config in configs.items():
+            config["name"] = f"{report['experiment']}_confirm_{label}"
+            path = staged / f"{label}.yaml"
+            path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+            load_variants(path)
+        (staged / "calibration.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        staged.rename(directory)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True, type=Path)
     parser.add_argument("--target", type=float, default=0.05)
     parser.add_argument("--from-round", type=int, default=6)
-    parser.add_argument("--count-study", type=Path, help="write an optional held-out IPM count configuration")
-    parser.add_argument("--held-out-seeds", type=int, nargs="+", help="seeds for --count-study")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--count-study", type=Path, help="write an optional held-out IPM count configuration")
+    output.add_argument("--study-dir", type=Path, help="generate matched replication, honest shift and recovery grids")
+    parser.add_argument("--held-out-seeds", type=int, nargs="+", help="evaluation seeds disjoint from calibration")
     args = parser.parse_args()
-    if bool(args.count_study) != bool(args.held_out_seeds):
-        parser.error("give --count-study and --held-out-seeds together")
+    if bool(args.count_study or args.study_dir) != bool(args.held_out_seeds):
+        parser.error("provide an output and --held-out-seeds together")
     try:
         report = calibration_report(args.config, args.target, args.from_round)
+        destination = results_dir() / report["experiment"] / "calibration.json"
+        temporary = destination.with_suffix(".tmp")
+        temporary.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        temporary.replace(destination)
+        if args.study_dir:
+            write_confirmation_studies(args.study_dir, report, args.held_out_seeds)
         if args.count_study:
             config = held_out_count_config(report, args.held_out_seeds)
             with args.count_study.open("x", encoding="utf-8") as handle:
@@ -131,10 +206,6 @@ def main() -> None:
         parser.error(str(error))
     except OSError as error:
         parser.error(str(error))
-    destination = results_dir() / report["experiment"] / "calibration.json"
-    temporary = destination.with_suffix(".tmp")
-    temporary.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(destination)
     for warning in report["provenance_warnings"]:
         print(f"Diagnostic calibration: {warning}")
     for method, row in report["selected"].items():

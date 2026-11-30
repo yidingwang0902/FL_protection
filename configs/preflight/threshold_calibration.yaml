@@ -49,3 +49,5 @@ grid:
     - {name: per_client_cusum, params: {<<: *cusum, threshold: 6.5}}
     - {name: per_client_cusum, params: {<<: *cusum, threshold: 8.0}}
     - {name: per_client_cusum, params: {<<: *cusum, threshold: 10.0}}
+    - {name: per_client_cusum, params: {<<: *cusum, threshold: 14.0}}
+    - {name: per_client_cusum, params: {<<: *cusum, threshold: 20.0}}

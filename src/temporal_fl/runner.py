@@ -16,6 +16,7 @@ import numpy as np
 import torch
 import yaml
 
+from temporal_fl.analysis.collect import load_run, validate_run
 from temporal_fl.config import load_variants, run_identity, run_settings
 from temporal_fl.federation.server import run_rounds
 from temporal_fl.federation.updates import flatten_parameters, require_parameters_only
@@ -45,12 +46,16 @@ def run_experiment(config_path: str | Path, seed: int, variant: int = 0) -> Path
 
     seed_everything(seed, config.runtime.deterministic)
     device = resolve_device(config.runtime.device)
-    _write_json(run_dir / "provenance.json", collect_provenance(device))
+    provenance = collect_provenance(device)
+    _write_json(run_dir / "provenance.json", provenance)
     with open(run_dir / "config.yaml", "w", encoding="utf-8") as handle:
         yaml.safe_dump(settings, handle, sort_keys=False)
 
     started = time.perf_counter()
     data = DATASETS.build(config.dataset.name, config.dataset.params, data_dir()).to(device)
+    if data.metadata:
+        provenance["dataset"] = data.metadata
+        _write_json(run_dir / "provenance.json", provenance)
 
     federation = config.federation
     partition_rng = np.random.default_rng(derive_seed(seed, "partition"))
@@ -130,8 +135,12 @@ def _already_finished(run_dir: Path) -> bool:
     """True if a finished run can be reused, because it came from this exact clean commit."""
     if not (run_dir / "summary.json").is_file():
         return False
-    with open(run_dir / "provenance.json", encoding="utf-8") as handle:
-        previous = json.load(handle)["git"]
+    try:
+        run = load_run(run_dir)
+        validate_run(run)
+        previous = run["provenance"]["git"]
+    except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as error:
+        raise FinishedRunError(f"Cannot reuse damaged run {run_dir}: {error}") from error
     current = git_state()
     if (
         previous.get("commit") is not None and previous["commit"] == current["commit"]

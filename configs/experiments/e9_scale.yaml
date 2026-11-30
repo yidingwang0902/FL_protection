@@ -1,6 +1,6 @@
 # More clients, more rounds and ResNet-18, on non-IID CIFAR-10. FEMNIST is e9_scale_femnist.
-# 100 clients of ResNet-18 updates need about 4.5 GB each for the updates and for the
-# detector state, so request an 80 GB GPU. Rounds and lr are not calibrated.
+# A single float32 matrix of 100 client updates uses about 4.16 GiB. Size each
+# method on the intended GPU with configs/preflight/e9_gpu_memory.yaml first.
 name: e9_scale_randomized
 scenario_file: scenarios/recorded_attacks.yaml
 include:

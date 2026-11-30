@@ -18,4 +18,4 @@ if [ -z "$entry" ]; then
 fi
 IFS=$'\t' read -r _ variant seed _ <<< "$entry"
 
-python scripts/run_experiment.py --config "$1" --seed "$seed" --variant "$variant"
+python scripts/run_experiment.py --require-gpu --config "$1" --seed "$seed" --variant "$variant"

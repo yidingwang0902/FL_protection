@@ -26,6 +26,8 @@ python scripts/generate_grid.py --config configs/experiments/e3_heterogeneity.ya
 
 The recorded scenarios share attack settings across methods, and each attack has a same-seed clean counterpart. For a first cluster batch, follow the [Slurm runbook](docs/CLUSTER.md) for the GPU smoke test, timed real-data runs, threshold calibration and the E9 memory check.
 
+For the paper comparison, the full Fashion-MNIST workflow calibrates thresholds on clean clients, then compares five methods on five fresh shared seeds. Two separate studies measure false alarms after an honest data change and recovery when an attack pauses. [Experiment design](docs/EXPERIMENTS.md) · [Calibration and submission](docs/CLUSTER.md#calibrate-thresholds-before-comparing-detectors)
+
 ## Review saved results
 
 Each run saves its resolved configuration, revision and environment, per-round metrics, and final summary to `results/` by default. Use a separate `RESULTS_DIR` when switching revisions or repeating a batch. [Reproducibility guide](docs/REPRODUCIBILITY.md)
@@ -51,6 +53,29 @@ The [command index](docs/README.md#commands-by-stage) also lists the tools for e
 
 Machine settings in `.env`, downloaded datasets, logs, run outputs and private research notes are kept outside Git.
 
+## Run the tests
+
+Install the development dependencies after the editable install above, then run the test suite from the repository root.
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
 ## Research status
 
-The synthetic smoke tests and a reduced Fashion-MNIST pilot have run locally. Full-data cluster validation is pending. The protected detector has known regression failures involving persistent drift, false flags during clean training, and clearing evidence after an attack stops. [Detector tests](tests/test_detector.py)
+The synthetic smoke tests and a reduced Fashion-MNIST pilot have run locally. The cluster smoke test and a matched pair of 100-round Fashion-MNIST clean controls also completed. The larger multi-seed batch was submitted on 28 November 2026. The results below cover one clean seed.
+
+In the 30 November test run, 319 tests passed and six failed. The same three detector checks failed on CPU and CUDA. They cover detection of persistent drift, false alarms during honest training, and recovery after an attack stops. [Detector tests](tests/test_detector.py)
+
+### E3 clean control on Fashion-MNIST
+
+All 20 clients were honest and trained on different mixes of clothing categories. For seed `62581`, the protected temporal detector first assigned zero weight to clients 16, 4 and 14 in rounds 6, 19 and 39, respectively. Each continued training locally, but its updates had no influence on the shared model from that round through round 100.
+
+![Timeline of the three honest clients' weights. Client 16 received zero weight in rounds 6–100, client 4 in rounds 19–100 and client 14 in rounds 39–100.](docs/figures/e3_fashion_mnist_clean_client_weights.png)
+
+The detector excluded 239 of the 1,900 honest updates after the five-round warm-up (12.58%). Final test accuracy was 89.73% with the detector and 89.70% with equal-weight FedAvg on the same seed and data split, a difference of three correct predictions across 10,000 test images. [E3 configuration](configs/experiments/e3_heterogeneity.yaml)
+
+![Fashion-MNIST test accuracy every five rounds for FedAvg and the temporal detector, with first exclusions marked at rounds 6, 19 and 39. The lower panel shows the difference in percentage points.](docs/figures/e3_fashion_mnist_clean_accuracy.png)
+
+Across the 20 measured checkpoints, the largest accuracy gap was 0.40 percentage points at round 10, when the detector led. FedAvg led by 0.23 points at round 20, and both reached 86.60% at round 30. A 0.15-point gap was already present at round 5, before any client lost weight. This single pair of runs shows similar learning curves while leaving the effect of each exclusion unresolved.

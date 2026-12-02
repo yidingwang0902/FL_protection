@@ -5,6 +5,7 @@
 | Guide | Use it for |
 | --- | --- |
 | [Setup](SETUP.md) | Python environments, package installation and local checks |
+| [Replication guide](REPLICATION.md) | Reproducing the Fashion-MNIST and CIFAR-10 comparisons from a fresh clone |
 | [Cluster runbook](CLUSTER.md) | Preparing a checkout, smoke testing, submitting and retrieving runs |
 | [Experiment catalogue](EXPERIMENTS.md) | Experiment purpose, grid sizes and suggested execution order |
 | [Reproducibility](REPRODUCIBILITY.md) | Saved artifacts, restart behaviour, review and archiving |

@@ -4,14 +4,25 @@ FL Protection is a research prototype for studying model poisoning in cross-silo
 
 The experiments measure model accuracy, attacker detection, false flags on honest clients, recovery after an attack pauses, and computational cost. Baselines include equal-weight FedAvg, robust aggregators, a per-round robust z-score detector, and residual CUSUM.
 
+**To replicate the study**, start with the synthetic check below, then choose a comparison in the [replication guide](docs/REPLICATION.md). It gives the exact settings, seeds, cluster commands and reference observations for Fashion-MNIST and CIFAR-10.
+
 ## Run a local smoke test
 
-Use Python 3.10 or newer. Create and activate a virtual environment with the [setup guide](docs/SETUP.md), then run these commands from the repository root.
+Copy the HTTPS URL from GitHub's **Code** menu and substitute it for `<repository-url>` below. Then create and activate a virtual environment using the [setup guide](docs/SETUP.md). Python 3.11 matches the cluster's Python series.
+
+```bash
+git clone <repository-url> FL_protection
+cd FL_protection
+git rev-parse HEAD
+```
+
+From this directory, install the package, run both synthetic cases and audit their outputs.
 
 ```bash
 python -m pip install -e .
 python scripts/verify_environment.py
 python scripts/run_experiment.py --config configs/experiments/e0_smoke.yaml --all
+python scripts/analysis/audit_results.py --config configs/experiments/e0_smoke.yaml
 ```
 
 This runs two three-round synthetic cases with the same seed, one clean and one attacked. It requires no dataset download. The runner uses CUDA when available and otherwise uses CPU. Add `--require-gpu` to the environment check to confirm CUDA access.
@@ -26,7 +37,7 @@ python scripts/generate_grid.py --config configs/experiments/e3_heterogeneity.ya
 
 The recorded scenarios share attack settings across methods, and each attack has a same-seed clean counterpart. For a first cluster batch, follow the [Slurm runbook](docs/CLUSTER.md) for the GPU smoke test, timed real-data runs, threshold calibration and the E9 memory check.
 
-For the paper comparison, the full Fashion-MNIST workflow calibrates thresholds on clean clients, then compares five methods on five fresh shared seeds. Two separate studies measure false alarms after an honest data change and recovery when an attack pauses. [Experiment design](docs/EXPERIMENTS.md) · [Calibration and submission](docs/CLUSTER.md#calibrate-thresholds-before-comparing-detectors)
+The Fashion-MNIST calibration used 75 clean runs. A focused confirmation compares FedAvg with the original and calibrated temporal thresholds on five reserved seeds. The broader study design also includes changes in honest client data and recovery after an attack pauses. [Replication guide](docs/REPLICATION.md) · [Experiment design](docs/EXPERIMENTS.md)
 
 ## Review saved results
 
@@ -44,6 +55,7 @@ The [command index](docs/README.md#commands-by-stage) also lists the tools for e
 | Path | Contents |
 | --- | --- |
 | [`configs/`](configs/) | Shared defaults, datasets, experiments, scenarios and preflight grids |
+| [`configs/replication/`](configs/replication/) | Exact grids for the follow-up comparisons, grouped by dataset |
 | [`src/temporal_fl/`](src/temporal_fl/) | Client training, server aggregation, detector, baselines and metrics |
 | [`scripts/`](scripts/) | Environment checks, data preparation, grid previews and experiment runner |
 | [`scripts/analysis/`](scripts/analysis/) | Result audit, threshold calibration, exports, tables and figures |
@@ -64,9 +76,9 @@ python -m pytest -q
 
 ## Research status
 
-The synthetic smoke tests and a reduced Fashion-MNIST pilot have run locally. The cluster smoke test and a matched pair of 100-round Fashion-MNIST clean controls also completed. The larger multi-seed batch was submitted on 28 November 2026. The results below cover one clean seed.
+On three clean Fashion-MNIST calibration seeds, the temporal detector flagged 767 of 5,700 honest updates at threshold 12 (13.46%) and 286 at threshold 256 (5.02%). The six honest clients flagged at 256 stayed excluded through the end of their respective runs. The five reserved seeds test whether this trade-off carries over. On clean CIFAR-10 seed 62581 at learning rate 0.05, FedAvg completed 200 rounds at 73.00% accuracy. Protected temporal diverged at round 183. [Settings and interpretation](docs/REPLICATION.md)
 
-In the 30 November test run, 319 tests passed and six failed. The same three detector checks failed on CPU and CUDA. They cover detection of persistent drift, false alarms during honest training, and recovery after an attack stops. [Detector tests](tests/test_detector.py)
+In the 2 December 2026 test run, 319 tests passed and six failed. The same three detector checks failed on CPU and CUDA. They cover detection of persistent drift, false alarms during honest training, and recovery after an attack stops. [Detector tests](tests/test_detector.py)
 
 ### E3 clean control on Fashion-MNIST
 

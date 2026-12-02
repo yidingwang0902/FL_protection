@@ -1,0 +1,71 @@
+name: cifar10_clean_lr001_uneven
+dataset:
+  name: cifar10
+  params:
+    mean:
+    - 0.4914
+    - 0.4822
+    - 0.4465
+    std:
+    - 0.247
+    - 0.2435
+    - 0.2616
+model:
+  name: cifar_cnn
+  params:
+    channels:
+    - 32
+    - 64
+    - 128
+    hidden: 256
+federation:
+  num_clients: 20
+  rounds: 200
+  server_lr: 1.0
+  partition:
+    name: dirichlet
+    params:
+      alpha: 0.1
+      min_samples: 256
+training:
+  local_epochs: 1
+  batch_size: 64
+  lr: 0.01
+  momentum: 0.0
+  weight_decay: 0.0
+evaluation:
+  every_rounds: 5
+  batch_size: 512
+  stealth_audit: true
+attack:
+  name: none
+  num_malicious: 0
+  start_round: 1
+  params: {}
+runtime:
+  device: auto
+  deterministic: true
+seeds:
+- 62581
+- 49568
+- 47734
+grid:
+  defence:
+  - name: fedavg
+    params: {}
+  - name: temporal
+    params:
+      alpha: 0.3
+      beta: 0.3
+      slack: 3.0
+      threshold: 12.0
+      freeze_level: 2.0
+      warmup: 5
+      use_common_motion: true
+      use_baseline: true
+      protect_baseline: true
+      seed_from_peers: false
+      use_persistence: true
+      use_peer_calibration: true
+      use_cusum: true
+      graduated_response: true

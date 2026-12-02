@@ -1,0 +1,61 @@
+name: e3_compare_timing_honest_shift
+include:
+- datasets/fashion_mnist.yaml
+seeds:
+- 70401
+- 70402
+- 70403
+federation:
+  rounds: 100
+training:
+  lr: 0.05
+evaluation:
+  every_rounds: 5
+  stealth_audit: true
+grid:
+  federation:
+  - partition:
+      name: dirichlet
+      params:
+        alpha: 0.1
+        min_samples: 256
+  attack:
+  - name: none
+    num_malicious: 0
+    start_round: 1
+    params: {}
+  defence:
+  - name: fedavg
+    params: {}
+  - name: trimmed_mean
+    params:
+      trim_fraction: 0.2
+  - name: per_client_cusum
+    params:
+      calibration_rounds: 5
+      variance_share: 0.99
+      reference: 0.5
+      threshold: 4.48
+      statistic: residual
+  - name: temporal
+    params:
+      alpha: 0.3
+      beta: 0.3
+      slack: 3.0
+      threshold: 12.0
+      freeze_level: 2.0
+      warmup: 5
+      use_common_motion: true
+      use_baseline: true
+      protect_baseline: true
+      seed_from_peers: false
+      use_persistence: true
+      use_peer_calibration: true
+      use_cusum: true
+      graduated_response: true
+benign_shift:
+  round: 50
+  clients:
+  - 0
+  - 1
+  fraction: 0.5

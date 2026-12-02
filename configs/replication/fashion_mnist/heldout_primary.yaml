@@ -1,0 +1,77 @@
+name: fashion_mnist_threshold_calibration_confirm_primary
+dataset:
+  name: fashion_mnist
+  params:
+    mean:
+    - 0.286
+    std:
+    - 0.353
+model:
+  name: small_cnn
+  params:
+    channels:
+    - 32
+    - 64
+    hidden: 128
+federation:
+  num_clients: 20
+  rounds: 100
+  server_lr: 1.0
+  partition:
+    name: dirichlet
+    params:
+      alpha: 0.5
+      min_samples: 256
+training:
+  local_epochs: 1
+  batch_size: 64
+  lr: 0.05
+  momentum: 0.0
+  weight_decay: 0.0
+evaluation:
+  every_rounds: 5
+  batch_size: 512
+  stealth_audit: false
+attack:
+  name: none
+  num_malicious: 0
+  start_round: 1
+  params: {}
+runtime:
+  device: cuda
+  deterministic: true
+seeds:
+- 36101
+- 36102
+- 36103
+- 36104
+- 36105
+grid:
+  attack:
+  - name: none
+    num_malicious: 0
+    start_round: 1
+    params: {}
+  - name: sign_flip
+    num_malicious: 6
+    start_round: 12
+    params: {}
+  defence:
+  - name: fedavg
+    params: {}
+  - name: temporal
+    params:
+      alpha: 0.3
+      beta: 0.3
+      slack: 3.0
+      freeze_level: 2.0
+      warmup: 5
+      use_common_motion: true
+      use_baseline: true
+      protect_baseline: true
+      seed_from_peers: false
+      use_persistence: true
+      use_peer_calibration: true
+      use_cusum: true
+      graduated_response: true
+      threshold: 256.0

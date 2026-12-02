@@ -91,18 +91,18 @@ A completed run is not forced to rerun by this command. Use a separate `RESULTS_
 
 ### Calibrate thresholds before comparing detectors
 
-The full Fashion-MNIST calibration uses 51 clean runs across three seeds. The protected temporal and robust-z detectors each have five candidate thresholds. Residual CUSUM has seven. Submit them after the real-data smoke test succeeds.
+The expanded Fashion-MNIST calibration uses 75 clean runs across three seeds. It includes the 51 original cases and 24 wider-threshold cases for temporal and residual CUSUM. For a fresh replication, submit the combined grid once, after the real-data smoke test succeeds.
 
 ```bash
-bash slurm/submit_grid.sh configs/preflight/threshold_calibration.yaml 4
+bash slurm/submit_grid.sh configs/replication/fashion_mnist/calibration.yaml 4
 ```
 
 Score rounds 6–100. For each detector, select the threshold whose mean clean flag rate across seeds is closest to 5%. If rates are equally close, prefer the rate at or below target, then the higher threshold. The confirmation generator requires the observed candidate means to span 5% for each method. If any miss, inspect the calibration report and extend that method's clean sweep before opening evaluation results.
 
 ```bash
 source slurm/env.sh
-python scripts/analysis/audit_results.py --config configs/preflight/threshold_calibration.yaml
-python scripts/analysis/calibrate_thresholds.py --config configs/preflight/threshold_calibration.yaml \
+python scripts/analysis/audit_results.py --config configs/replication/fashion_mnist/calibration.yaml
+python scripts/analysis/calibrate_thresholds.py --config configs/replication/fashion_mnist/calibration.yaml \
   --target 0.05 --from-round 6 --study-dir "$RESULTS_DIR/confirmation" \
   --held-out-seeds 36101 36102 36103 36104 36105
 python scripts/generate_grid.py --config "$RESULTS_DIR/confirmation/primary.yaml"

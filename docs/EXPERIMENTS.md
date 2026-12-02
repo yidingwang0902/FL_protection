@@ -51,7 +51,7 @@ Each phase can produce useful diagnostic evidence. Completing a grid alone does 
 Settings marked "not calibrated" in a file's comments must be checked against its clean
 runs before its results are used.
 
-The separate clean Fashion-MNIST sweep has 51 runs. Its selector uses clean data to freeze three detector thresholds. The primary confirmation compares FedAvg, protected temporal, peer-seeded temporal, robust z and residual CUSUM on five fresh shared seeds. Each seed includes zero attackers, fixed IPM counts of one, two and six, and the two other recorded attack profiles. Two paired studies test an honest data exchange at round 12 and a pause during rounds 13–22 with activity resuming at round 23. Together these add 210 cases beyond calibration and the 809 main-grid jobs. [Calibration settings](../configs/preflight/threshold_calibration.yaml) · [Submission commands](CLUSTER.md#calibrate-thresholds-before-comparing-detectors)
+The expanded clean Fashion-MNIST sweep has 75 runs, including all 51 original cases. Its selector uses clean data to freeze three detector thresholds. The primary confirmation compares FedAvg, protected temporal, peer-seeded temporal, robust z and residual CUSUM on five fresh shared seeds. Each seed includes zero attackers, fixed IPM counts of one, two and six, and the two other recorded attack profiles. Two paired studies test an honest data exchange at round 12 and a pause during rounds 13–22 with activity resuming at round 23. Together these add 210 cases beyond calibration and the 809 main-grid jobs. [Calibration settings](../configs/replication/fashion_mnist/calibration.yaml) · [Submission commands](CLUSTER.md#calibrate-thresholds-before-comparing-detectors)
 
 ## Configuration rules
 

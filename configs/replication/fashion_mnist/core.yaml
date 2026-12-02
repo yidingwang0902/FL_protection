@@ -1,0 +1,60 @@
+name: e3_compare_core
+include:
+- datasets/fashion_mnist.yaml
+seeds:
+- 70401
+- 70402
+- 70403
+federation:
+  rounds: 100
+training:
+  lr: 0.05
+evaluation:
+  every_rounds: 5
+  stealth_audit: true
+grid:
+  federation:
+  - partition:
+      name: dirichlet
+      params:
+        alpha: 0.5
+        min_samples: 256
+  - partition:
+      name: dirichlet
+      params:
+        alpha: 0.1
+        min_samples: 256
+  attack:
+  - name: none
+    num_malicious: 0
+    start_round: 1
+    params: {}
+  - name: sign_flip
+    num_malicious: 6
+    start_round: 12
+    params: {}
+  defence:
+  - name: median
+    params: {}
+  - name: trimmed_mean
+    params:
+      trim_fraction: 0.2
+  - name: multi_krum
+    params:
+      num_byzantine: 4
+      num_selected: 16
+  - name: geometric_median
+    params:
+      iterations: 10
+      smoothing: 1.0e-06
+  - name: centred_clipping
+    params:
+      tau: 0.5
+      iterations: 1
+  - name: per_client_cusum
+    params:
+      calibration_rounds: 5
+      variance_share: 0.99
+      reference: 0.5
+      threshold: 4.48
+      statistic: residual

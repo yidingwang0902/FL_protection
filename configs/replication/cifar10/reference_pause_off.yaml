@@ -1,0 +1,30 @@
+# Six clean partners for the protected temporal cases in lr001.yaml and uneven.yaml.
+name: cifar10_clean_lr001_reference_pause_off
+include: [datasets/cifar10.yaml]
+seeds: [62581, 49568, 47734]
+evaluation: {every_rounds: 5, batch_size: 512, stealth_audit: true}
+defence:
+  name: temporal
+  params:
+    alpha: 0.3
+    beta: 0.3
+    slack: 3.0
+    threshold: 12.0
+    freeze_level: 2.0
+    warmup: 5
+    use_common_motion: true
+    use_baseline: true
+    protect_baseline: false
+    seed_from_peers: false
+    use_persistence: true
+    use_peer_calibration: true
+    use_cusum: true
+    graduated_response: true
+federation:
+  num_clients: 20
+  rounds: 200
+  server_lr: 1.0
+grid:
+  federation:
+    - partition: {name: dirichlet, params: {alpha: 0.5, min_samples: 256}}
+    - partition: {name: dirichlet, params: {alpha: 0.1, min_samples: 256}}

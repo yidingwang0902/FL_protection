@@ -1,0 +1,85 @@
+name: fashion_mnist_norm_cusum_calibration
+include:
+- datasets/fashion_mnist.yaml
+federation:
+  num_clients: 20
+  rounds: 100
+  server_lr: 1.0
+  partition:
+    name: dirichlet
+    params:
+      alpha: 0.5
+      min_samples: 256
+training:
+  local_epochs: 1
+  batch_size: 64
+  lr: 0.05
+  momentum: 0.0
+  weight_decay: 0.0
+evaluation:
+  every_rounds: 5
+  batch_size: 512
+  stealth_audit: false
+attack:
+  name: none
+  num_malicious: 0
+  start_round: 1
+  params: {}
+runtime:
+  device: cuda
+  deterministic: true
+seeds:
+- 1201
+- 1202
+- 1203
+grid:
+  defence:
+  - name: per_client_cusum
+    params:
+      calibration_rounds: 5
+      variance_share: 0.99
+      reference: 0.5
+      threshold: 4.48
+      statistic: norm
+  - name: per_client_cusum
+    params:
+      calibration_rounds: 5
+      variance_share: 0.99
+      reference: 0.5
+      threshold: 8
+      statistic: norm
+  - name: per_client_cusum
+    params:
+      calibration_rounds: 5
+      variance_share: 0.99
+      reference: 0.5
+      threshold: 12
+      statistic: norm
+  - name: per_client_cusum
+    params:
+      calibration_rounds: 5
+      variance_share: 0.99
+      reference: 0.5
+      threshold: 16
+      statistic: norm
+  - name: per_client_cusum
+    params:
+      calibration_rounds: 5
+      variance_share: 0.99
+      reference: 0.5
+      threshold: 24
+      statistic: norm
+  - name: per_client_cusum
+    params:
+      calibration_rounds: 5
+      variance_share: 0.99
+      reference: 0.5
+      threshold: 40
+      statistic: norm
+  - name: per_client_cusum
+    params:
+      calibration_rounds: 5
+      variance_share: 0.99
+      reference: 0.5
+      threshold: 64
+      statistic: norm

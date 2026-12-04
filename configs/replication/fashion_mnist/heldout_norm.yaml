@@ -1,0 +1,54 @@
+name: fashion_mnist_norm_cusum_heldout
+include:
+- datasets/fashion_mnist.yaml
+federation:
+  num_clients: 20
+  rounds: 100
+  server_lr: 1.0
+  partition:
+    name: dirichlet
+    params:
+      alpha: 0.5
+      min_samples: 256
+training:
+  local_epochs: 1
+  batch_size: 64
+  lr: 0.05
+  momentum: 0.0
+  weight_decay: 0.0
+evaluation:
+  every_rounds: 5
+  batch_size: 512
+  stealth_audit: false
+attack:
+  name: none
+  num_malicious: 0
+  start_round: 1
+  params: {}
+runtime:
+  device: cuda
+  deterministic: true
+seeds:
+- 36101
+- 36102
+- 36103
+- 36104
+- 36105
+grid:
+  attack:
+  - name: none
+    num_malicious: 0
+    start_round: 1
+    params: {}
+  - name: sign_flip
+    num_malicious: 6
+    start_round: 12
+    params: {}
+  defence:
+  - name: per_client_cusum
+    params:
+      calibration_rounds: 5
+      variance_share: 0.99
+      reference: 0.5
+      statistic: norm
+      threshold: 40

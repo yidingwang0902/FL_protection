@@ -52,3 +52,7 @@ python -m pytest
 The editable install makes `temporal_fl` importable from this checkout. If tests fail before collection with `ModuleNotFoundError: temporal_fl`, check that you activated the intended environment and completed `python -m pip install -e .`.
 
 Keep environment checks, automated test outcomes and research validation distinct: a successful import or smoke test verifies execution, while detector behaviour and calibration need separate review. Continue with the [cluster runbook](CLUSTER.md).
+
+## Known detector checks
+
+Three behavioural checks for the default detector failed on both CPU and CUDA in the 4 December 2026 validation. On the fixed sequence of honest updates, one client's reference paused in round 2 and the client received zero weight from round 6 onward. In the persistent-change fixture, the detector also missed the changed client. The brief-change fixture checks whether the honest peers regain full trust by round 20. The same honest client still had zero trust. The test assertions are preserved so changes to this behaviour remain visible. [Detector tests](../tests/test_detector.py)

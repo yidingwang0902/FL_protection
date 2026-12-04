@@ -48,14 +48,31 @@ python scripts/analysis/calibrate_thresholds.py --config "$cfg" --target 0.05 --
 
 Expect 75 finished runs and a `calibration.json` in the experiment's output directory. The original temporal choice was 256 with 286 flags among 5,700 honest updates. At threshold 12 there were 767 flags. The denominator is 20 clients × 95 scored rounds × 3 seeds. Count a client separately if asking whether it was *ever* flagged.
 
-**Held-out comparison.** These two grids freeze the published settings and use the five reserved seeds 36101–36105. Each method sees both an all-honest run and the recorded six-client sign-flip condition from round 12. Submit both to reproduce the focused 30-case design.
+**Matched norm baseline.** The norm-based CUSUM has its own 21-case clean sweep (seven thresholds, three seeds). Its selection target was the observed temporal-256 calibration rate, 286/5,700. Submit this grid and wait for its terminal summaries.
+
+```bash
+bash slurm/submit_grid.sh configs/replication/fashion_mnist/calibration_norm.yaml 2
+```
+
+Then audit the sweep and reproduce the original threshold selection.
+
+```bash
+cfg=configs/replication/fashion_mnist/calibration_norm.yaml
+python scripts/analysis/audit_results.py --config "$cfg"
+python scripts/analysis/calibrate_thresholds.py --config "$cfg" --target 0.05017543859649123 --from-round 6
+```
+
+In `calibration.json`, check that the tested rates bracket the target and that the closest rate is within one percentage point. The original selection was 40. For an independent recalibration, use the clean temporal rate from your own run and record the choice before examining held-out outcomes.
+
+**Held-out comparison.** Three grids reproduce the 40-case study using seeds 36101–36105. Each method sees both an all-honest run and the recorded six-client sign-flip condition from round 12.
 
 ```bash
 bash slurm/submit_grid.sh configs/replication/fashion_mnist/heldout_primary.yaml 1
 bash slurm/submit_grid.sh configs/replication/fashion_mnist/heldout_threshold12.yaml 1
+bash slurm/submit_grid.sh configs/replication/fashion_mnist/heldout_norm.yaml 1
 ```
 
-The first file contains 20 FedAvg and temporal-256 cases. The second contains 10 temporal-12 cases. Pair methods within seed and condition. Compare clean false flags and the number of distinct clients excluded, the number of affected clients detected in rounds 12–31, and final accuracy. Keep divergent runs in the completion count. If a method stops early, compare accuracy at the last shared finite evaluation. These are evaluation criteria. The 5.02% above is a calibration observation.
+The primary file contains 20 FedAvg and temporal-256 cases. The other files add ten temporal-12 and ten norm-40 cases. Pair methods within seed and condition. Count honest updates with zero weight in rounds 6–100 and distinct affected clients first flagged in rounds 12–31 and by round 100. Report final accuracy per seed. If a run diverges, retain its outcome and compare accuracy at the last shared finite evaluation.
 
 The [broader confirmation procedure](CLUSTER.md#calibrate-thresholds-before-comparing-detectors) generates its configuration from your calibration results. With the original selections its primary grid includes the 20 cases in `heldout_primary.yaml`. Run overlapping grids sequentially. Use separate results roots for independent audits of a subset and a full grid, because the audit checks for unexpected cases as well as missing ones.
 
@@ -70,8 +87,33 @@ Each row gives the YAML stem and number of runs. Pass any file to the same previ
 | Fashion-MNIST | `counts` (48), `families` (24), `backbone` (24) | Number of affected clients, type of simulated disturbance, or classifier architecture |
 | Fashion-MNIST | `timing_onset` (24), `timing_pause` (12), `timing_honest_shift` (12) | Early or late onset, a pause and restart, or a change in honest client data |
 | [CIFAR-10](../configs/replication/cifar10/) | `reference` (4), `lr001` (12), `uneven` (6) | Clean training stability at learning rates 0.05 and 0.01, median and trimmed-mean baselines, and a more uneven client split |
+| CIFAR-10 | `reference_pause_off` (6) | Clean reference-pause comparison against the six protected temporal runs from `lr001` and `uneven` |
 
 For the original CIFAR-10 clean pilot, use the two commands under “First real-data comparison” with `configs/experiments/e3_heterogeneity_cifar10.yaml`. Seed 62581 at learning rate 0.05 yielded FedAvg run `4472a19cc021` (200 rounds, 73.00%) and protected temporal run `7cdd8304f5f9` (diverged at round 183). The `reference` grid adds the other two seeds at this rate. It shares its experiment name with the full E3 CIFAR-10 grid. Give the four-case subset its own results root for a standalone audit.
+
+## Reference-pause comparisons
+
+**Fashion-MNIST.** Use the three clean protected temporal cases in `iid_control.yaml` as controls. The [pause-off grid](../configs/replication/fashion_mnist/iid_reference_pause_off.yaml) adds one partner for each of seeds 70401–70403. Each arm uses the same randomly mixed partition and threshold 12. Count honest updates at zero weight in rounds 6–100 and the longest uninterrupted exclusion per client.
+
+```bash
+bash slurm/submit_grid.sh configs/replication/fashion_mnist/iid_control.yaml 2
+bash slurm/submit_grid.sh configs/replication/fashion_mnist/iid_reference_pause_off.yaml 2
+```
+
+**CIFAR-10.** Use the six protected temporal controls in `lr001.yaml` and `uneven.yaml` at learning rate 0.01. If you already have both control grids from this checkout, submit only the third command. Keep all three experiment directories under the same results root.
+
+```bash
+bash slurm/submit_grid.sh configs/replication/cifar10/lr001.yaml 2
+bash slurm/submit_grid.sh configs/replication/cifar10/uneven.yaml 2
+bash slurm/submit_grid.sh configs/replication/cifar10/reference_pause_off.yaml 2
+```
+
+After the controls finish, check the partners with `status`. Once all partners have terminal summaries, `score` prints one CSV row for each seed and partition. Each pair differs in the reference-pause switch and output name. A completed pair has 3,900 honest updates per arm in rounds 6–200. If a partner stops early, the row reports both statuses and compares the common rounds.
+
+```bash
+python scripts/analysis/cifar_reference_pairs.py status --config configs/replication/cifar10/reference_pause_off.yaml
+python scripts/analysis/cifar_reference_pairs.py score --config configs/replication/cifar10/reference_pause_off.yaml
+```
 
 ## Check and report a finished grid
 

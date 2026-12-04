@@ -17,6 +17,7 @@
 | `configs/base.yaml` | Shared experiment defaults | Version with code |
 | `configs/datasets/` | Dataset and model settings | Version with code |
 | `configs/experiments/` | Named experiments and grids | Version with code |
+| `configs/replication/` | Exact study settings grouped by dataset | Version with code |
 | `configs/scenarios/`, `configs/preflight/` | Recorded draws and cluster validation grids | Version with code |
 | `src/temporal_fl/` | Research implementation | Version with code |
 | `tests/` | Automated checks | Version with code |
@@ -40,6 +41,7 @@ Use one experiment definition for its variants rather than copying YAML files fo
 | Submit a smoke test or single job | [submit.sh](../slurm/submit.sh) |
 | Submit a complete experiment grid | [submit_grid.sh](../slurm/submit_grid.sh) |
 | Check grid completeness | [audit_results.py](../scripts/analysis/audit_results.py) |
+| Check or score paired clean CIFAR-10 runs | [cifar_reference_pairs.py](../scripts/analysis/cifar_reference_pairs.py) |
 | Select thresholds and prepare held-out runs | [calibrate_thresholds.py](../scripts/analysis/calibrate_thresholds.py) |
 | Export complete settings and summaries | [collect_results.py](../scripts/analysis/collect_results.py) |
 | Generate tables and figures | [make_tables.py](../scripts/analysis/make_tables.py), [make_figures.py](../scripts/analysis/make_figures.py) |

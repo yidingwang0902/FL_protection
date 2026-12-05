@@ -1,6 +1,6 @@
 # Replicating the experiments
 
-Start with the [two-case synthetic smoke test](../README.md#run-a-local-smoke-test). Its audit should print `e0_smoke_randomized: 2 expected, 2 finished`. Then choose a study below. The YAML files work with the standard Python runner and Slurm scripts in this checkout. Run commands from the repository root.
+Start with the [two-case synthetic smoke test](../README.md#run-a-local-smoke-test). Its audit should print `e0_smoke_randomized: 2 expected, 2 finished`. Then choose a study below. The YAML files work with the standard Python runner and Slurm scripts in this checkout. Run commands from the repository root. If you already have the saved runs, go straight to the [paper report guide](PAPER_RESULTS.md).
 
 ## Prepare the data and record the environment
 
@@ -12,7 +12,7 @@ python scripts/verify_environment.py --dataset fashion_mnist
 python scripts/verify_environment.py --dataset cifar10
 ```
 
-The archived Fashion-MNIST calibration ran on an NVIDIA A100 40 GB with Python 3.11.3, PyTorch 2.1.2, torchvision 0.16.2, CUDA 12.1, NumPy 1.25.1, SciPy 1.11.1, pandas 2.0.3, PyYAML 6.0 and Matplotlib 3.7.2. The extended baseline grid also requires scikit-learn with HDBSCAN. Run `python scripts/verify_environment.py --require-gpu --require-flame` on the allocated node before that grid. The version ranges in [requirements.txt](../requirements.txt) support multiple environments. Compare the actual versions, GPU and dataset fingerprints in each run's `provenance.json` when interpreting differences.
+The archived Fashion-MNIST calibration ran on an NVIDIA A100 40 GB with Python 3.11.3, PyTorch 2.1.2, torchvision 0.16.2, CUDA 12.1, NumPy 1.25.1, SciPy 1.11.1, pandas 2.0.3, PyYAML 6.0 and Matplotlib 3.7.2. The extended baseline grid used scikit-learn 1.3.1 for HDBSCAN. Run `python scripts/verify_environment.py --require-gpu --require-flame` on the allocated node before that grid. The version ranges in [requirements.txt](../requirements.txt) support multiple environments. Compare the actual versions, GPU and [dataset fingerprints](REPRODUCIBILITY.md#reference-dataset-fingerprints) in each run's `provenance.json` when interpreting differences.
 
 ## First real-data comparison
 

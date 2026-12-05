@@ -37,13 +37,23 @@ There is no per-run writer lock. Do not submit the same variant and seed twice c
 
 ## From runs to tables and figures
 
-Every reported number should come from saved runs, through
-`scripts/analysis/make_tables.py` and `scripts/analysis/make_figures.py`. The table report flags unknown, dirty or mixed Git provenance and conflicting recorded dataset fingerprints. Audit the experiment before exporting figures. The audit lists missing, unfinished, damaged, divergent and inconsistent runs.
+Use `scripts/analysis/make_tables.py` and `scripts/analysis/make_figures.py` to summarise one experiment. The table report flags unknown, dirty or mixed Git provenance and conflicting recorded dataset fingerprints. For matched comparisons across experiments, follow the [paper report guide](PAPER_RESULTS.md). Audit each complete grid before reporting it. The audit lists missing, unfinished, damaged, divergent and inconsistent runs.
 
 Keep raw run folders if a presentation script needs correction. `runs.csv` preserves full settings and summary fields, while `metrics.jsonl` also contains round-level fields absent from summaries. Inspect those records for attack-specific metrics and detection traces.
+
+## Reference dataset fingerprints
+
+Compare the `dataset.train` and `dataset.test` entries in your run's `provenance.json` with the archived study inputs below. The digest covers the ordered image and label data read by the project. A compressed download has a different checksum.
+
+| Dataset | Split | Examples | SHA-256 |
+| --- | --- | ---: | --- |
+| Fashion-MNIST | Train | 60,000 | `1f243a60b4b748a44c48b9a6f6907be2a08bee3e4e226f0e86fbde8e147b745a` |
+| Fashion-MNIST | Test | 10,000 | `9a494dc49efeb996f4076c469b31cd058152067b1594ba6ab85dd739fce3775e` |
+| CIFAR-10 | Train | 50,000 | `67e12c2a5906880a4fe5595fe6d768185ad7ca587f35d3a7ece3c3b8b85035d2` |
+| CIFAR-10 | Test | 10,000 | `e54a434ec35094516eacbaac0f2f9550358d985e9d1f71b47d41d333c15ba304` |
 
 ## Result archive
 
 Exploratory batches should retain their exact revision, configuration, expanded grid, job IDs and logs. Record interpretation separately from the artifacts.
 
-Final results are regenerated from one tagged commit on the cluster after method and analysis review. Archive each experiment's complete results folder, its code revision, environment information, grid listing and scheduler logs. Ignored files are not included in a Git backup; copy datasets, outputs and private research notes through a separate backup process.
+Record the checkout used to train each replication. The original held-out and CIFAR-10 pause runs recorded cluster revision `dfb0ea147dc8138ed1ad5b130318209b269b9b01` from a separate Git history. The original two Fashion-MNIST pilot exports have no recorded revision. Use a clean checkout of this repository for a new run and retain its own revision. Archive the complete run directories, grid listing and scheduler logs alongside the environment information.

@@ -6,6 +6,7 @@
 | --- | --- |
 | [Setup](SETUP.md) | Python environments, package installation and local checks |
 | [Replication guide](REPLICATION.md) | Reproducing the Fashion-MNIST and CIFAR-10 comparisons from a fresh clone |
+| [Paper tables and figure](PAPER_RESULTS.md) | Turning saved runs into paired comparisons, client histories and the pilot figure |
 | [Cluster runbook](CLUSTER.md) | Preparing a checkout, smoke testing, submitting and retrieving runs |
 | [Experiment catalogue](EXPERIMENTS.md) | Experiment purpose, grid sizes and suggested execution order |
 | [Reproducibility](REPRODUCIBILITY.md) | Saved artifacts, restart behaviour, review and archiving |
@@ -45,5 +46,6 @@ Use one experiment definition for its variants rather than copying YAML files fo
 | Select thresholds and prepare held-out runs | [calibrate_thresholds.py](../scripts/analysis/calibrate_thresholds.py) |
 | Export complete settings and summaries | [collect_results.py](../scripts/analysis/collect_results.py) |
 | Generate tables and figures | [make_tables.py](../scripts/analysis/make_tables.py), [make_figures.py](../scripts/analysis/make_figures.py) |
+| Rebuild matched paper comparisons | [paper_results.py](../scripts/analysis/paper_results.py) |
 
 Generated tables and figures supplement the raw artifacts; review their grouping before drawing conclusions. See [Reproducibility](REPRODUCIBILITY.md).

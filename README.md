@@ -28,13 +28,24 @@ On a clean checkout, the audit should report `e0_smoke_randomized: 2 expected, 2
 | How do FedAvg and the temporal detector behave when all clients are honest? | [First Fashion-MNIST comparison](docs/REPLICATION.md#first-real-data-comparison) |
 | How do alarm thresholds affect honest participation and detection timing on new seeds? | [Clean calibration and the 40-run held-out comparison](docs/REPLICATION.md#fashion-mnist-threshold-study) |
 | Does pausing the detector's reference prolong honest-client exclusion? | [Matched Fashion-MNIST and CIFAR-10 pause comparisons](docs/REPLICATION.md#reference-pause-comparisons) |
-| How do the other aggregation methods behave across experiments? | [Experiment catalogue](docs/EXPERIMENTS.md) and [replication grids](configs/replication/) |
+| How do 18 server configurations compare on the same clients and seeds? | [Fashion-MNIST benchmark inputs and report](docs/PAPER_RESULTS.md#choose-a-comparison) |
 
 For cluster runs, configure your account, data directory and software modules using the [Slurm runbook](docs/CLUSTER.md). Preview a grid before allocating GPUs.
 
 ```bash
 python scripts/generate_grid.py --config configs/replication/cifar10/reference_pause_off.yaml
 ```
+
+## Rebuild the paper tables and figure
+
+After training, run the matching report from the same checkout. For example, these commands read the two-run Fashion-MNIST pilot and the 40-run held-out threshold study, respectively. Each can run independently on a CPU.
+
+```bash
+python scripts/analysis/paper_results.py pilot
+python scripts/analysis/paper_results.py heldout
+```
+
+Open `results/paper_reports/<study>/summary.csv` for the comparison and `runs.csv` for the individual seeds. The pilot also produces a client-weight figure in PDF and PNG. If you copied the runs from a cluster, pass their parent directory with `--results`. The [paper report guide](docs/PAPER_RESULTS.md) lists all six comparisons, their inputs and how to read the measurements.
 
 ## Repository layout
 

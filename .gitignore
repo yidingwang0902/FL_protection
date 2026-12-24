@@ -3,6 +3,7 @@ private/
 /temporal-fl-cluster/
 /*.zip
 CLAUDE.local.md
+/AGENTS.md
 .claude/settings.local.json
 .env
 .env.*

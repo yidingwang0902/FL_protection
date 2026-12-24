@@ -4,6 +4,7 @@
 
 | Guide | Use it for |
 | --- | --- |
+| [Detector and participation](METHOD.md) | Follow one round, work through a client history and interpret a return |
 | [Setup](SETUP.md) | Python environments, package installation and local checks |
 | [Replication guide](REPLICATION.md) | Reproducing the Fashion-MNIST and CIFAR-10 comparisons from a fresh clone |
 | [Paper tables and figure](PAPER_RESULTS.md) | Turning saved runs into paired comparisons, client histories and the pilot figure |
@@ -35,6 +36,7 @@ Use one experiment definition for its variants rather than copying YAML files fo
 
 | Task | Entry point |
 | --- | --- |
+| Inspect a hand-written client history | [participation.py](../examples/participation.py) |
 | Check installed software | [verify_environment.py](../scripts/verify_environment.py) |
 | Prepare downloadable datasets | [download_data.py](../scripts/download_data.py) |
 | List variants and seeds | [generate_grid.py](../scripts/generate_grid.py) |

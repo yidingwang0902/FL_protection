@@ -1,63 +1,89 @@
 # FL Protection
 
-A research implementation of temporal defences for cross-silo federated learning. It asks how well the shared model learns and how long an honest client can lose its influence after a false alarm. The temporal detector compares each client's update with its recent history and uses the accumulated evidence to weight that client's contribution.
+**Temporal defences for cross-silo federated learning**
 
-## Run a local smoke test
+[Quick start](#quick-start) · [How the detector works](docs/METHOD.md) · [Experiments](#reproduce-a-comparison) · [Report guide](docs/PAPER_RESULTS.md) · [Citation](#citation)
 
-The smoke test runs two three-round simulations on synthetic data. It works on a CPU and uses CUDA when available. Clone this repository using the URL under GitHub’s **Code** button. Open a terminal in the cloned folder and create a virtual environment. Python 3.11 matches the study environment.
+How long can an honest client keep training without contributing directly to the shared model? This repository pairs model accuracy with round-by-round client histories. It includes a PyTorch simulator, configurable aggregation methods and scripts to reproduce comparisons on Fashion-MNIST and CIFAR-10.
+
+## What final accuracy misses
+
+In a clean Fashion-MNIST pilot, FedAvg reached **89.70%** test accuracy and the protected temporal detector reached **89.73%**. All 20 clients submitted updates for 100 rounds. Under the detector, three clients lost all direct aggregation weight and never regained it during the run.
+
+![Client 16 first received zero weight in round 6, client 4 in round 19 and client 14 in round 39. All three stayed at zero through round 100.](docs/figures/e3_fashion_mnist_clean_client_weights.png)
+
+*One matched seed (62581), with no attackers.* The three clients accounted for 95 + 82 + 62 = **239 zero-weight updates** out of 1,900 opportunities after warm-up. The pilot illustrates the measurement problem. The original exports lack a recorded Git revision. [Training commands and run IDs](docs/REPLICATION.md#first-real-data-comparison) · [Accuracy curves](docs/figures/e3_fashion_mnist_clean_accuracy.png)
+
+## Quick start
+
+Start in the root of a clean Git clone. Use Python 3.11 for the reference environment. The example and smoke test run on a CPU without image datasets.
 
 ```bash
 python -m venv .venv
 ```
 
-Activate the environment with `source .venv/bin/activate` on Linux or macOS, or `.\.venv\Scripts\Activate.ps1` in Windows PowerShell.
+Activate with `source .venv/bin/activate` on Linux or macOS, or `.\.venv\Scripts\Activate.ps1` in Windows PowerShell.
 
 ```bash
 python -m pip install -e .
 python scripts/verify_environment.py
+python examples/participation.py
+```
+
+The example reads four hand-written client histories. Client 0 first loses weight in round 6, returns in round 7 and loses weight again in round 8. [Check the example by hand](docs/METHOD.md#read-a-client-history).
+
+### Run a local smoke test
+
+```bash
 python scripts/run_experiment.py --config configs/experiments/e0_smoke.yaml --all
 python scripts/analysis/audit_results.py --config configs/experiments/e0_smoke.yaml
 ```
 
-On a clean checkout, the audit should report `e0_smoke_randomized: 2 expected, 2 finished`. Each run writes its resolved configuration, source revision, round log and summary under `results/`. [Setup and GPU dependencies](docs/SETUP.md) · [Output files and provenance](docs/REPRODUCIBILITY.md)
+Expect `e0_smoke_randomized: 2 expected, 2 finished`. The clean and disturbed simulations each run for three rounds. They check the training and logging paths. The audit also checks for uncommitted code and mismatched revisions. Use a fresh `RESULTS_DIR` for a new replication.
 
-## Reproduce an experiment
+[Setup and GPU packages](docs/SETUP.md) · [Run files, provenance and dataset fingerprints](docs/REPRODUCIBILITY.md)
 
-| Research question | Where to start |
+## Reproduce a comparison
+
+Each report reads saved runs. The number of cases below describes the report, which may use a subset of a training grid.
+
+| Question | Dataset | Cases | Report |
+| --- | --- | ---: | --- |
+| Can accuracy mask exclusion? | [Fashion-MNIST pilot](docs/REPLICATION.md#first-real-data-comparison) | 2 | `pilot` |
+| Does pausing a reference matter with randomly mixed data? | [Fashion-MNIST IID](docs/REPLICATION.md#reference-pause-comparisons) | 6 | `iid-pause` |
+| What changes with uneven client data? | [Fashion-MNIST ablation](configs/experiments/e4_ablation.yaml) | 12 | `uneven-pause` |
+| Does that comparison extend to another dataset? | [CIFAR-10](docs/REPLICATION.md#reference-pause-comparisons) | 12 | `cifar-pause` |
+| How do thresholds affect exclusion and detection timing? | [Fashion-MNIST held-out seeds](docs/REPLICATION.md#fashion-mnist-threshold-study) | 40 | `heldout` |
+| How do 18 server configurations compare? | [Fashion-MNIST benchmark](docs/PAPER_RESULTS.md#choose-a-comparison) | 216 | `benchmark` |
+
+**Rebuild the pilot figure.** Prepare Fashion-MNIST once, then train the two variants on a GPU. Run the final command on a CPU or GPU with both completed run folders available.
+
+```bash
+python scripts/download_data.py fashion_mnist
+python scripts/run_experiment.py --require-gpu --config configs/experiments/e3_heterogeneity.yaml --seed 62581 --variant 0
+python scripts/run_experiment.py --require-gpu --config configs/experiments/e3_heterogeneity.yaml --seed 62581 --variant 12
+python scripts/analysis/paper_results.py pilot
+```
+
+Open `results/paper_reports/pilot/`. Start with `summary.csv` for group comparisons, `runs.csv` for individual runs and `clients.csv` for first exclusion, return and relapse. The script also writes `client_weights.png` and `client_weights.pdf`. Use `--results` to read a different results root and `--output` to choose a separate report parent.
+
+**Scope.** The pause comparisons switch reference protection from the start of training. They do not replay a change at a selected client's first alarm. The six reports above describe the studies supported by this checkout. Raw training logs, datasets and model checkpoints are not bundled. [Interpretation and limitations](docs/METHOD.md#what-the-experiments-can-establish)
+
+## Repository guide
+
+| Task | Start here |
 | --- | --- |
-| How do FedAvg and the temporal detector behave when all clients are honest? | [First Fashion-MNIST comparison](docs/REPLICATION.md#first-real-data-comparison) |
-| How do alarm thresholds affect honest participation and detection timing on new seeds? | [Clean calibration and the 40-run held-out comparison](docs/REPLICATION.md#fashion-mnist-threshold-study) |
-| Does pausing the detector's reference prolong honest-client exclusion? | [Matched Fashion-MNIST and CIFAR-10 pause comparisons](docs/REPLICATION.md#reference-pause-comparisons) |
-| How do 18 server configurations compare on the same clients and seeds? | [Fashion-MNIST benchmark inputs and report](docs/PAPER_RESULTS.md#choose-a-comparison) |
+| Trace scoring and direct aggregation | [Detector](src/temporal_fl/detector/temporal_detector.py) · [Trust-weighted mean](src/temporal_fl/defences/temporal.py) |
+| Choose a workload | [Experiment catalogue](docs/EXPERIMENTS.md) · [Replication grids](configs/replication/) |
+| Run a grid on a cluster | [Slurm runbook](docs/CLUSTER.md) · [Launch scripts](slurm/) |
+| Check a completed experiment | [Grid audit](scripts/analysis/audit_results.py) · [Analysis scripts](scripts/analysis/) |
+| Find more commands | [Documentation index](docs/README.md) |
 
-For cluster runs, configure your account, data directory and software modules using the [Slurm runbook](docs/CLUSTER.md). Preview a grid before allocating GPUs.
+Preview the six CIFAR-10 pause-off runs without training or allocating a GPU.
 
 ```bash
 python scripts/generate_grid.py --config configs/replication/cifar10/reference_pause_off.yaml
 ```
-
-## Rebuild the paper tables and figure
-
-After training, run the matching report from the same checkout. For example, these commands read the two-run Fashion-MNIST pilot and the 40-run held-out threshold study, respectively. Each can run independently on a CPU.
-
-```bash
-python scripts/analysis/paper_results.py pilot
-python scripts/analysis/paper_results.py heldout
-```
-
-Open `results/paper_reports/<study>/summary.csv` for the comparison and `runs.csv` for the individual seeds. The pilot also produces a client-weight figure in PDF and PNG. If you copied the runs from a cluster, pass their parent directory with `--results`. The [paper report guide](docs/PAPER_RESULTS.md) lists all six comparisons, their inputs and how to read the measurements.
-
-## Repository layout
-
-| Directory | Purpose |
-| --- | --- |
-| [src/temporal_fl/](src/temporal_fl/) | Client training, aggregation methods, temporal detector and metrics |
-| [configs/](configs/) | Dataset settings, experiment definitions, scenarios and preflight checks |
-| [configs/replication/](configs/replication/) | Study configurations grouped by dataset |
-| [scripts/](scripts/) and [scripts/analysis/](scripts/analysis/) | Prepare data, run experiments, audit outcomes and generate tables or plots |
-| [slurm/](slurm/) | Submit individual cases and job arrays |
-| [tests/](tests/) | Unit tests and behavioural checks for CPU and CUDA |
-| [docs/](docs/) | Setup, experiment design, replication instructions and command index |
 
 ## Run the tests
 
@@ -66,4 +92,8 @@ python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-The setup guide documents the known detector test failures and the behaviours they check. [Test interpretation](docs/SETUP.md#known-detector-checks)
+The [CPU workflow](.github/workflows/reproduction.yml) covers the synthetic smoke test, audit and reporting tests. The full suite also checks scientific behaviour. Three [known detector checks](docs/SETUP.md#known-detector-checks) expose limitations of the default configuration. Their assertions remain in place.
+
+## Citation
+
+Use the [software citation](CITATION.cff) and include the commit from `git rev-parse HEAD`. For a replication, also record the YAML path, variant, seed and environment from the run folder. This is research software for a manuscript in preparation.

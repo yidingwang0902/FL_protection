@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "Please cite the software and record the exact Git commit used for your experiments."
+type: software
+title: "FL Protection: Temporal defences for cross-silo federated learning"
+authors:
+  - name: "FL Protection contributors"
+abstract: >-
+  Research code for simulating federated learning and comparing model accuracy
+  with client participation under temporal defences. Includes experiment grids,
+  run validation and tools for analysing exclusion and return.
+keywords:
+  - federated learning
+  - robust aggregation
+  - client participation
+  - reproducibility
